@@ -110,6 +110,14 @@ def main():
         if args.decision_output:
             with args.decision_output.open("a", encoding="utf-8") as f:
                 f.write("release_allowed=" + str(allowed).lower() + "\n")
+                # This separate decision authorizes only an offline VM experiment.
+                # It never grants registry publication or native Unraid installation.
+                isolated = not new and all(
+                    v["PkgName"] == "libxml2" and v["VulnerabilityID"] == "CVE-2026-6653"
+                    and v["InstalledVersion"] == "2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1"
+                    for v, _ in review
+                )
+                f.write("isolated_allowed=" + str(isolated).lower() + "\n")
             if not allowed:
                 print("::warning title=Publication blocked::Security findings require remediation or review; no registry image will be published.")
             return 0
