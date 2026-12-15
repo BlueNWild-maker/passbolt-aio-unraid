@@ -210,11 +210,42 @@ jobs:
         run: |
           set -euo pipefail
           expected='2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1'
-          docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
-            test "$(dpkg-query -W -f="\${Version}" libxml2)" = "$1"
-            verification=$(dpkg -V libxml2)
-            test -z "$verification"
-          ' -- "$expected"
+          # Verify the exact package version and compare the installed payload
+          # byte-for-byte against the package built earlier in this same job.
+          # Minimal base images may intentionally omit documentation; no runtime
+          # file, symlink or modified documentation may be waived.
+          docker run --rm --network none \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/backport-output/libxml2-candidate.deb,dst=/tmp/verified-libxml2.deb,readonly" \
+            --entrypoint /bin/bash passbolt-aio:patched -euc '
+              actual=$(dpkg-query -W -f="\${Version}" libxml2)
+              printf "Installed version: %s; expected: %s\n" "$actual" "$1"
+              test "$actual" = "$1"
+              test "$(dpkg-deb -f /tmp/verified-libxml2.deb Version)" = "$1"
+              test "$(dpkg-deb -f /tmp/verified-libxml2.deb Package)" = libxml2
+              test "$(dpkg-deb -f /tmp/verified-libxml2.deb Architecture)" = amd64
+              dpkg -V libxml2
+              payload=$(mktemp -d)
+              dpkg-deb -x /tmp/verified-libxml2.deb "$payload"
+              find "$payload" \( -type f -o -type l \) -print0 > /tmp/libxml2-payload.list
+              checked=0
+              while IFS= read -r -d "" f; do
+                target="${f#"$payload"}"
+                if [[ ! -e "$target" && ! -L "$target" ]]; then
+                  case "$target" in
+                    /usr/share/doc/libxml2/*) printf "Omitted documentation: %s\n" "$target"; continue ;;
+                    *) printf "Missing payload: %s\n" "$target" >&2; exit 1 ;;
+                  esac
+                fi
+                if [[ -L "$f" ]]; then
+                  [[ -L "$target" && $(readlink "$f") == "$(readlink "$target")" ]] || { echo "Symlink mismatch: $target" >&2; exit 1; }
+                else
+                  [[ -f "$target" && ! -L "$target" ]] && cmp -s "$f" "$target" || { echo "Payload mismatch: $target" >&2; exit 1; }
+                fi
+                checked=$((checked+1))
+              done < /tmp/libxml2-payload.list
+              test "$checked" -gt 0
+              printf "Verified %s package files and symlinks.\n" "$checked"
+            ' -- "$expected"
           mkdir -p vm-test-bundle
           printf '%s\n' 'EXPERIMENTAL: OFFLINE DISPOSABLE VM ONLY. NOT SECURITY-APPROVED FOR NATIVE UNRAID OR PRODUCTION. Never store real credentials.' > vm-test-bundle/ISOLATED-VM-ONLY.txt
           docker image inspect -f '{{.Id}}' passbolt-aio:patched > vm-test-bundle/image-id.txt
