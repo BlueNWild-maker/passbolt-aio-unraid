@@ -205,5 +205,57 @@
     "reason": "This CVE concerns the Python-specific libxml2 SAX callback, distributed separately in python3-libxml2. Only accept when the package and binding files are absent; other libxml2 findings remain blocking.",
     "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-74860",
     "package_evidence": "https://packages.debian.org/trixie/python3-libxml2"
+  },
+  {
+    "cve": "CVE-2026-12064",
+    "package": "curl",
+    "installed_version": "8.23.0-2~bpo13+1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "curl-fixed-backport",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "curl upstream confirms the fix in 8.21.0; the official signed Debian 8.23.0 backport contains the fixed release. Accept only if both installed packages, package integrity and runtime curl/libcurl versions are verified; Trivy still applies the stable distribution's source-package status.",
+    "evidence": "https://curl.se/docs/CVE-2026-12064.html",
+    "package_evidence": "https://packages.debian.org/trixie-backports/curl"
+  },
+  {
+    "cve": "CVE-2026-8458",
+    "package": "curl",
+    "installed_version": "8.23.0-2~bpo13+1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "curl-fixed-backport",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "curl upstream confirms the fix in 8.21.0; the official signed Debian 8.23.0 backport contains the fixed release. Accept only if both installed packages, package integrity and runtime curl/libcurl versions are verified; Trivy still applies the stable distribution's source-package status.",
+    "evidence": "https://curl.se/docs/CVE-2026-8458.html",
+    "package_evidence": "https://packages.debian.org/trixie-backports/curl"
+  },
+  {
+    "cve": "CVE-2026-12064",
+    "package": "libcurl4t64",
+    "installed_version": "8.23.0-2~bpo13+1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "curl-fixed-backport",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "curl upstream confirms the fix in 8.21.0; the official signed Debian 8.23.0 backport contains the fixed release. Accept only if both installed packages, package integrity and runtime curl/libcurl versions are verified; Trivy still applies the stable distribution's source-package status.",
+    "evidence": "https://curl.se/docs/CVE-2026-12064.html",
+    "package_evidence": "https://packages.debian.org/trixie-backports/curl"
+  },
+  {
+    "cve": "CVE-2026-8458",
+    "package": "libcurl4t64",
+    "installed_version": "8.23.0-2~bpo13+1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "curl-fixed-backport",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "curl upstream confirms the fix in 8.21.0; the official signed Debian 8.23.0 backport contains the fixed release. Accept only if both installed packages, package integrity and runtime curl/libcurl versions are verified; Trivy still applies the stable distribution's source-package status.",
+    "evidence": "https://curl.se/docs/CVE-2026-8458.html",
+    "package_evidence": "https://packages.debian.org/trixie-backports/curl"
   }
 ]
