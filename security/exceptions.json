@@ -140,5 +140,70 @@
     "reason": "The vulnerable code is in the separately packaged tpm2daemon executable; exception applies only when CI verifies its package and executable are absent from this image. Does not cover tpm2daemon itself.",
     "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-24882",
     "package_evidence": "https://packages.debian.org/trixie/tpm2daemon"
+  },
+  {
+    "cve": "CVE-2026-16742",
+    "package": "libsystemd-shared",
+    "installed_version": "257.13-1~deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "homed-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The reported vulnerable path requires systemd-homed and a homed-managed user; only accept when the separate systemd-homed package and all homed files are absent in the final image.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-16742",
+    "package_evidence": "https://packages.debian.org/trixie/systemd-homed"
+  },
+  {
+    "cve": "CVE-2026-16742",
+    "package": "libsystemd0",
+    "installed_version": "257.13-1~deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "homed-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The reported vulnerable path requires systemd-homed and a homed-managed user; only accept when the separate systemd-homed package and all homed files are absent in the final image.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-16742",
+    "package_evidence": "https://packages.debian.org/trixie/systemd-homed"
+  },
+  {
+    "cve": "CVE-2026-16742",
+    "package": "libudev1",
+    "installed_version": "257.13-1~deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "homed-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The reported vulnerable path requires systemd-homed and a homed-managed user; only accept when the separate systemd-homed package and all homed files are absent in the final image.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-16742",
+    "package_evidence": "https://packages.debian.org/trixie/systemd-homed"
+  },
+  {
+    "cve": "CVE-2026-16742",
+    "package": "systemd",
+    "installed_version": "257.13-1~deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "homed-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The reported vulnerable path requires systemd-homed and a homed-managed user; only accept when the separate systemd-homed package and all homed files are absent in the final image.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-16742",
+    "package_evidence": "https://packages.debian.org/trixie/systemd-homed"
+  },
+  {
+    "cve": "CVE-2026-74860",
+    "package": "libxml2",
+    "installed_version": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "libxml2-python-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "This CVE concerns the Python-specific libxml2 SAX callback, distributed separately in python3-libxml2. Only accept when the package and binding files are absent; other libxml2 findings remain blocking.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-74860",
+    "package_evidence": "https://packages.debian.org/trixie/python3-libxml2"
   }
 ]
