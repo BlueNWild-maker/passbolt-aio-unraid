@@ -115,7 +115,11 @@ jobs:
         run: |
           set -euo pipefail
           arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:test)
-          gawk_arch=$(docker run --rm --entrypoint dpkg-query passbolt-aio:test -W -f='${Architecture}' gawk)
+          # The slim MariaDB server may no longer require gawk. Missing proof cannot grant its exception.
+          gawk_arch=$(docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\t\${Architecture}\n")
+            awk -F "\t" '"'"'$1 ~ /^gawk(:[^:]+)?$/ && $2 == "installed" {print $3}'"'"' <<<"$packages"
+          ')
           proof=()
           # Each check runs against the candidate image; missing evidence is never accepted.
           # Inspect package metadata AND executable/module paths, not just scanner results.
@@ -152,6 +156,21 @@ jobs:
             curl --version | head -1 | grep -Eq "^curl 8[.]23[.]0 .*libcurl/8[.]23[.]0([[:space:]]|$)"
           '; then
             proof+=(--curl-fixed-backport)
+          fi
+          # The removed modules are checked on the actual built candidate, not inferred from source.
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            matches=$(find / -xdev \( -path "*/Archive/Tar.pm" -o -path "*/Archive/Tar" -o -name ptar -o -name ptardiff -o -name ptargrep \) -print)
+            test -z "$matches"
+            perl -e '"'"'for my $p (@INC) { die "Archive::Tar remains installed\n" if -e "$p/Archive/Tar.pm" || -d "$p/Archive/Tar"; }'"'"'
+          '; then
+            proof+=(--archive-tar-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            matches=$(find / -xdev -name infocmp -print)
+            test -z "$matches"
+            ! command -v infocmp
+          '; then
+            proof+=(--infocmp-absent)
           fi
           python3 security/security_gate.py trivy-report.json --baseline trivy-upstream.json --decision-output "$GITHUB_OUTPUT" --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
