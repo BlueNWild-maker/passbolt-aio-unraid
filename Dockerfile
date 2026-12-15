@@ -9,7 +9,23 @@ USER root
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs -o Dpkg::Options::=--force-confold upgrade \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client age tini util-linux openssl \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg age tini util-linux openssl \
+    && . /etc/os-release && test "$VERSION_CODENAME" = trixie \
+    && install -d -m 0755 /etc/apt/keyrings \
+    && curl --fail --silent --show-error --location --proto '=https' --retry 3 https://supplychain.mariadb.com/mariadb-keyring-2019.gpg -o /tmp/mariadb-keyring.gpg \
+    && keyhome=$(mktemp -d) \
+    && gpg --homedir "$keyhome" --batch --import /tmp/mariadb-keyring.gpg \
+    && gpg --homedir "$keyhome" --batch --export 177F4010FE56CA3336300305F1656F24C74CD1D8 > /etc/apt/keyrings/mariadb-community.gpg \
+    && test -s /etc/apt/keyrings/mariadb-community.gpg \
+    && chmod 0644 /etc/apt/keyrings/mariadb-community.gpg \
+    && rm -rf "$keyhome" /tmp/mariadb-keyring.gpg \
+    && printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/mariadb-community.gpg] https://mirror.mariadb.org/repo/11.8/debian trixie main' > /etc/apt/sources.list.d/mariadb-community.list \
+    && printf '%s\n' 'Package: mariadb-* libmariadb* galera-4 mysql-common' 'Pin: origin mirror.mariadb.org' 'Pin-Priority: 700' '' 'Package: *' 'Pin: origin mirror.mariadb.org' 'Pin-Priority: -1' > /etc/apt/preferences.d/mariadb-community \
+    && apt-get update -o APT::Update::Error-Mode=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client \
+    && for package in mariadb-server mariadb-client mariadb-server-core mariadb-client-core; do \
+         version=$(dpkg-query -W -f='${Version}' "$package") && dpkg --compare-versions "$version" ge '1:11.8.10' && dpkg --compare-versions "$version" lt '1:11.9~' || exit 1; \
+       done \
     && rm -rf /var/lib/apt/lists/* /var/lib/mysql/* \
     && test -x /docker-entrypoint.sh
 COPY docker/ /usr/local/lib/aio/
