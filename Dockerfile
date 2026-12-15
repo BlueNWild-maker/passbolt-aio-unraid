@@ -7,7 +7,9 @@ LABEL org.opencontainers.image.title="Passbolt CE AIO for Unraid (unofficial)" \
       org.opencontainers.image.base.name="${PASSBOLT_BASE}"
 USER root
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
-    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client age tini util-linux openssl \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs -o Dpkg::Options::=--force-confold upgrade \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client age tini util-linux openssl \
     && rm -rf /var/lib/apt/lists/* /var/lib/mysql/* \
     && test -x /docker-entrypoint.sh
 COPY docker/ /usr/local/lib/aio/
