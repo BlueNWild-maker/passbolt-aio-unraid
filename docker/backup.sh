@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 source /usr/local/lib/aio/common.sh
+validate_backup_policy
 [[ $(id -u) == 0 ]] || fail 'Backup requires container root'
 kind=${1:-manual}; [[ $kind =~ ^(manual|daily|prestart)$ ]] || fail 'Invalid backup type'
 [[ ${AIO_BACKUP_RETENTION:-30} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid retention'
