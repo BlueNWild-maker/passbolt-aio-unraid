@@ -36,6 +36,17 @@ class GateTests(unittest.TestCase):
         self.r["Results"][0]["Vulnerabilities"].append(dict(self.v,VulnerabilityID="CVE-2026-40468"))
         self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,1))
 
+    def test_tpm_split_package_requires_proof(self):
+        self.v.update(VulnerabilityID="CVE-2026-24882", PkgName="gpg", InstalledVersion="2.4.7-21+deb13u1+b5", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,True))),(0,1))
+        self.v["PkgName"]="tpm2daemon"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,True))),(1,0))
+
+    def test_tpm_exception_cannot_override_available_fix(self):
+        self.v.update(VulnerabilityID="CVE-2026-24882", PkgName="gpg", InstalledVersion="2.4.7-21+deb13u1+b5", Severity="HIGH", FixedVersion="2.4.9-4")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,True))),(1,0))
+
     def test_missing_scan_fails(self):
         with self.assertRaises(ValueError):
             evaluate({},self.e,"amd64","amd64",self.date)
