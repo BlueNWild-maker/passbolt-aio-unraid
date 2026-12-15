@@ -98,7 +98,18 @@ jobs:
           set -euo pipefail
           arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:test)
           gawk_arch=$(docker run --rm --entrypoint dpkg-query passbolt-aio:test -W -f='${Architecture}' gawk)
-          python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" | tee -a "$GITHUB_STEP_SUMMARY"
+          proof=()
+          # Check the final image, not just Trivy's source-package association.
+          # A failed check is not proof of absence.
+          if docker run --rm --entrypoint /bin/bash passbolt-aio:test -ec '
+            status=$(dpkg-query -W -f="\${db:Status-Status}" tpm2daemon 2>/dev/null || :)
+            test "$status" != installed
+            matches=$(find / -xdev -iname "*tpm2daemon*" -print)
+            test -z "$matches"
+          '; then
+            proof+=(--tpm2daemon-absent)
+          fi
+          python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
         if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
