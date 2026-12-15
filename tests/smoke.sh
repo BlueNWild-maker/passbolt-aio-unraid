@@ -26,9 +26,24 @@ docker exec "$name" bash -c 'ip=$(hostname -i | awk "{print \$1}"); ! timeout 2 
 mkdir -p "$data/restored" "$data/extract"
 archive=$(sudo find "$data/original/backups" -name 'passbolt-manual-*.tar.gz' -type f | sort | tail -1)
 sudo tar -xzf "$archive" -C "$data/extract"
-sudo mv "$data/extract/database.sql" "$data/restored/restore.sql"
-sudo mv "$data/extract/gpg" "$data/extract/jwt" "$data/restored/"
+sudo test -s "$data/extract/database.sql"
+sudo test -s "$data/extract/gpg/serverkey_private.asc"
+# Generate an ephemeral recovery identity outside the tested container.
+# Verify the encrypted backup can be decrypted and restored without storing the private identity in appdata.
+(umask 077; docker run --rm --network none --entrypoint age-keygen "$image" > "$data/age-key.txt" 2>/dev/null)
+recipient=$(docker run --rm -i --network none --entrypoint age-keygen "$image" -y < "$data/age-key.txt")
+docker exec -e AIO_BACKUP_AGE_RECIPIENT="$recipient" "$name" passbolt-backup
+encrypted=$(sudo find "$data/original/backups" -name 'passbolt-manual-*.tar.gz.age' -type f | sort | tail -1)
+sudo test -s "$encrypted"
+if sudo tar -tzf "$encrypted" >/dev/null 2>&1; then echo 'Encrypted archive readable without decryption' >&2; exit 1; fi
+mkdir -p "$data/extract-encrypted"
+sudo cat "$encrypted" | docker run --rm -i --network none -v "$data/age-key.txt:/run/age-key:ro" --entrypoint age "$image" -d -i /run/age-key | sudo tar -xzf - -C "$data/extract-encrypted"
+sudo test -s "$data/extract-encrypted/database.sql"
+sudo cmp "$data/extract/gpg/serverkey.asc" "$data/extract-encrypted/gpg/serverkey.asc"
+sudo cmp "$data/extract/gpg/serverkey_private.asc" "$data/extract-encrypted/gpg/serverkey_private.asc"
+sudo mv "$data/extract-encrypted/database.sql" "$data/restored/restore.sql"
+sudo mv "$data/extract-encrypted/gpg" "$data/extract-encrypted/jwt" "$data/restored/"
 start "$restore" "$data/restored" "$image"; healthy "$restore"
 [[ $(query "$restore" "SELECT COUNT(*) FROM passbolt.users WHERE username='admin@example.test'") == 1 ]]
 [[ $(docker exec "$restore" sha256sum /etc/passbolt/gpg/serverkey.asc) == "$keyhash" ]]
-echo 'Smoke test passed (initialization, registration, replacement, backup, restore, DB isolation).'
+echo 'Smoke test passed (initialization, registration, replacement, plain and encrypted backup, encrypted restore, DB isolation).'
