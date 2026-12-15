@@ -73,14 +73,38 @@ def main():
     p.add_argument("--homed-absent", action="store_true")
     p.add_argument("--libxml2-python-absent", action="store_true")
     p.add_argument("--curl-fixed-backport", action="store_true")
+    p.add_argument("--baseline", type=Path, help="Report of exact upstream image used for the build")
+    p.add_argument("--decision-output", type=Path, help="Write release decision for CI; scanner/policy errors still fail CI")
     args = p.parse_args()
+    if args.decision_output and not args.baseline:
+        p.error("--decision-output requires --baseline")
+    report = json.loads(args.report.read_text())
     blocked, accepted = evaluate(
-        json.loads(args.report.read_text()),
+        report,
         json.loads(args.exceptions.read_text()),
         args.architecture, args.gawk_architecture,
         dt.datetime.now(dt.timezone.utc).date(), args.tpm2daemon_absent,
         args.homed_absent, args.libxml2_python_absent, args.curl_fixed_backport,
     )
+    if args.baseline:
+        from baseline import compare
+        new, inherited, review = compare(report, json.loads(args.baseline.read_text()), blocked)
+        print("## Security comparison with official Passbolt image")
+        print(f"New/changed or fixable blockers: {len(new)}; inherited critical requiring review: {len(review)}; inherited high (no fix listed): {len(inherited)}; verified exceptions: {len(accepted)}.")
+        for group, label in ((new, "BLOCK"), (review, "REVIEW"), (inherited, "INHERITED")):
+            for v, reason in group:
+                print(f"- {label}: {v['Severity']} {v['PkgName']} {v['VulnerabilityID']} ({v['InstalledVersion']}; {reason})")
+        for v, e in accepted:
+            print(f"- VERIFIED EXCEPTION: {v['PkgName']} {v['VulnerabilityID']} ({e['reason']}; expires {e['expires']})")
+        allowed = not new and not review
+        print("**Publication eligible (other release requirements still apply).**" if allowed else "**Publication BLOCKED by security policy. Build and smoke-test results are independent.**")
+        if args.decision_output:
+            with args.decision_output.open("a", encoding="utf-8") as f:
+                f.write("release_allowed=" + str(allowed).lower() + "\n")
+            if not allowed:
+                print("::warning title=Publication blocked::Security findings require remediation or review; no registry image will be published.")
+            return 0
+        return 0 if allowed else 1
     print("## Release security gate")
     print(f"Blocking findings: {len(blocked)}; reviewed non-applicable findings: {len(accepted)}.")
     for v, e in accepted:
