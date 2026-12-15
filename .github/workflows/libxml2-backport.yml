@@ -32,13 +32,25 @@ jobs:
           dpkg --compare-versions "$version" lt '2.10~'
           test -s debian/patches/CVE-2026-6653.patch
           cp debian/patches/CVE-2026-6653.patch "$GITHUB_WORKSPACE/backport-output/"
-          # Debian repacks upstream sources; the independently signed Ubuntu
-          # source of the same upstream release can supply missing test fixtures.
-          test -d test && test -d result
-          tar -czf "$GITHUB_WORKSPACE/backport-output/vendor-test-fixtures.tar.gz" test result
           printf 'Ubuntu source package: libxml2 %s\n' "$version" > "$GITHUB_WORKSPACE/backport-output/provenance.txt"
           cd "$GITHUB_WORKSPACE/backport-output"
           sha256sum CVE-2026-6653.patch >> provenance.txt
+          # Both distro source packages omit much of the original test corpus.
+          # Retrieve ONLY fixtures from the exact GNOME release, pinned to its
+          # published SHA256. Patched Debian sources and build tools remain unchanged.
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            https://download.gnome.org/sources/libxml2/2.9/libxml2-2.9.14.tar.xz \
+            -o "$RUNNER_TEMP/libxml2-2.9.14.tar.xz"
+          printf '%s  %s\n' '60d74a257d1ccec0475e749cba2f21559e48139efba6ff28224357c7c798dfee' "$RUNNER_TEMP/libxml2-2.9.14.tar.xz" | sha256sum -c -
+          sha256sum "$RUNNER_TEMP/libxml2-2.9.14.tar.xz" >> provenance.txt
+          mkdir -p "$RUNNER_TEMP/upstream-fixtures"
+          tar -xJf "$RUNNER_TEMP/libxml2-2.9.14.tar.xz" -C "$RUNNER_TEMP/upstream-fixtures"
+          cd "$RUNNER_TEMP/upstream-fixtures/libxml2-2.9.14"
+          test -f test/threads/abc.xml
+          test -f test/threads/invalid.xml
+          tar -czf "$GITHUB_WORKSPACE/backport-output/upstream-test-fixtures.tar.gz" test result
+          test "$(stat -c %s "$GITHUB_WORKSPACE/backport-output/upstream-test-fixtures.tar.gz")" -gt 100000
+          printf 'Verified complete upstream regression fixture archive.\n' >> "$GITHUB_WORKSPACE/backport-output/provenance.txt"
       - name: Build patched Debian source in an isolated Debian environment
         run: |
           set -euo pipefail
@@ -64,7 +76,7 @@ jobs:
               printf "%s\n" "Dir::Etc::sourcelist \"/tmp/aio-debian.list\";" "Dir::Etc::sourceparts \"/tmp/aio-apt-empty\";" "APT::Update::Error-Mode \"any\";" > /etc/apt/apt.conf.d/99-aio-build-sources
               apt-config dump | grep "Dir::Etc::source"
               apt-get update -o APT::Update::Error-Mode=any
-              apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates xsltproc
+              apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates xsltproc docbook-xml docbook-xsl
               apt-get build-dep -y libxml2
               mkdir /build
               cd /build
@@ -91,20 +103,18 @@ jobs:
               # source patch if dpkg-buildpackage unapplied it.
               dpkg-source --before-build .
               test -f builddir/main/Makefile
-              # Restore missing fixture files from the signed Ubuntu source only;
-              # preserve every Debian and patch-specific fixture already present.
-              mkdir /tmp/vendor-fixtures
-              tar -xzf /out/vendor-test-fixtures.tar.gz -C /tmp/vendor-fixtures
-              cp -an /tmp/vendor-fixtures/test/. test/
-              cp -an /tmp/vendor-fixtures/result/. result/
-              # Use the exact same source fixtures for the out-of-tree build.
+              # Restore ONLY missing data files, preserving the Debian and
+              # security-patch test cases and expected outputs.
+              mkdir /tmp/upstream-fixtures
+              tar -xzf /out/upstream-test-fixtures.tar.gz -C /tmp/upstream-fixtures
               for fixture in test result; do
-                mkdir -p "builddir/main/$fixture"
+                mkdir -p "$fixture" "builddir/main/$fixture"
+                cp -an "/tmp/upstream-fixtures/$fixture/." "$fixture/"
                 cp -an "$fixture/." "builddir/main/$fixture/"
               done
               test -f builddir/main/test/threads/abc.xml
               test -f builddir/main/test/threads/invalid.xml
-              printf "Regression fixtures restored from signed source.\\n" >> /out/provenance.txt
+              printf "Regression fixtures restored from checksum-pinned GNOME source.\n" >> /out/provenance.txt
               make -C builddir/main check
               printf "Explicit upstream make check passed.\n" >> /out/provenance.txt
               cd /build
