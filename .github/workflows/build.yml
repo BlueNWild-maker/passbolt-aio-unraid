@@ -10,6 +10,10 @@ on:
         description: 'Official CE tag (latest-ce or versioned CE tag)'
         default: latest-ce
         type: string
+      local_test:
+        description: 'Save the exact security-eligible image as a local test artifact, without publishing'
+        type: boolean
+        default: false
       release_stable:
         description: 'Promote tested image to latest (requires release environment approval)'
         type: boolean
@@ -173,6 +177,25 @@ jobs:
             proof+=(--infocmp-absent)
           fi
           python3 security/security_gate.py trivy-report.json --baseline trivy-upstream.json --decision-output "$GITHUB_OUTPUT" --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prepare local test bundle (only after security approval)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.local_test && steps.security_decision.outputs.release_allowed == 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p local-test
+          docker image inspect -f '{{.Id}}' passbolt-aio:test > local-test/image-id.txt
+          printf '%s\n' "$GITHUB_SHA" > local-test/source-commit.txt
+          docker save passbolt-aio:test | gzip -1 > local-test/passbolt-aio.tar.gz
+          cp trivy-report.json trivy-upstream.json tests/isolated-vm.sh local-test/
+          cd local-test
+          sha256sum passbolt-aio.tar.gz image-id.txt source-commit.txt trivy-report.json trivy-upstream.json isolated-vm.sh > SHA256SUMS
+      - name: Upload security-approved local test bundle
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.local_test && steps.security_decision.outputs.release_allowed == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: passbolt-aio-local-test
+          path: local-test/
+          retention-days: 7
+          if-no-files-found: error
       - name: Save tested image
         if: ${{ vars.ENABLE_PUBLICATION == 'true' && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
