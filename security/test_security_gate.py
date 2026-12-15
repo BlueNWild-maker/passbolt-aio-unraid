@@ -1,0 +1,46 @@
+import copy
+import datetime as dt
+import json
+import unittest
+from pathlib import Path
+from security_gate import evaluate
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.e = json.loads((Path(__file__).parent / "exceptions.json").read_text())
+        self.v = dict(VulnerabilityID="CVE-2026-40469", PkgName="gawk", InstalledVersion="1:5.2.1-2+b1", Severity="CRITICAL")
+        self.r = dict(SchemaVersion=2, ArtifactType="container_image", Metadata={"OS":{"Family":"debian","Name":"13.8"}}, Results=[dict(Class="os-pkgs", Type="debian", Vulnerabilities=[self.v])])
+        self.date = dt.date(2026,12,15)
+
+    def test_exact_exception(self):
+        b,a = evaluate(self.r,self.e,"amd64","amd64",self.date)
+        self.assertEqual((len(b),len(a)),(0,1))
+
+    def test_other_architecture(self):
+        for arch,pkg in [("386","i386"),("amd64","i386"),("arm64","arm64")]:
+            b,a = evaluate(self.r,self.e,arch,pkg,self.date)
+            self.assertEqual((len(b),len(a)),(1,0))
+
+    def test_expiry(self):
+        self.assertEqual(len(evaluate(self.r,self.e,"amd64","amd64",dt.date(2027,1,16))[0]),1)
+
+    def test_new_package_version(self):
+        self.v["InstalledVersion"]="1:5.2.1-2+b2"
+        self.assertEqual(len(evaluate(self.r,self.e,"amd64","amd64",self.date)[0]),1)
+
+    def test_available_fix_blocks(self):
+        self.v["FixedVersion"]="1:5.4.1-1"
+        self.assertEqual(len(evaluate(self.r,self.e,"amd64","amd64",self.date)[0]),1)
+
+    def test_other_critical_blocks(self):
+        self.r["Results"][0]["Vulnerabilities"].append(dict(self.v,VulnerabilityID="CVE-2026-40468"))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,1))
+
+    def test_missing_scan_fails(self):
+        with self.assertRaises(ValueError):
+            evaluate({},self.e,"amd64","amd64",self.date)
+        with self.assertRaises(ValueError):
+            evaluate(dict(self.r,Results=[]),self.e,"amd64","amd64",self.date)
+
+if __name__=="__main__":
+    unittest.main()
