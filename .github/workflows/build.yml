@@ -31,6 +31,8 @@ jobs:
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
           python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("templates/passbolt-aio.xml")'
+      - name: Test release security policy
+        run: python3 -m unittest discover -s security -p 'test_*.py'
       - name: Resolve upstream to immutable digest and build
         id: build
         env:
@@ -53,13 +55,13 @@ jobs:
         run: |
           docker pull "$PREVIOUS"
           PREVIOUS_IMAGE="$PREVIOUS" bash tests/smoke.sh passbolt-aio:test
-      - name: Vulnerability scan (all HIGH and CRITICAL findings block release)
+      - name: Vulnerability scan (retain all HIGH and CRITICAL findings)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: passbolt-aio:test
           severity: HIGH,CRITICAL
           ignore-unfixed: false
-          exit-code: '1'
+          exit-code: '0'
           format: json
           output: trivy-report.json
           scanners: vuln
@@ -77,7 +79,7 @@ jobs:
           print(f"Findings: {len(rows)}; unique IDs: {len({v.get('VulnerabilityID') for v in rows})}; with listed fixes: {fixable}.")
           print(f"Critical: {count['CRITICAL']}; High: {count['HIGH']}.")
           if rows:
-              print('**Release remains blocked.** See the downloadable Trivy report for package-level details.')
+              print('Findings are evaluated by the separate release gate. See the downloadable raw Trivy report.')
               for v in rows:
                   if v.get('Severity') == 'CRITICAL':
                       print(f"- {v.get('PkgName', '?')}: {v.get('VulnerabilityID', '?')} (fixed version: {v.get('FixedVersion') or 'not listed'})")
@@ -91,6 +93,12 @@ jobs:
           name: trivy-security-report
           path: trivy-report.json
           retention-days: 30
+      - name: Enforce reviewed security release gate
+        run: |
+          set -euo pipefail
+          arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:test)
+          gawk_arch=$(docker run --rm --entrypoint dpkg-query passbolt-aio:test -W -f='${Architecture}' gawk)
+          python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
         if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
