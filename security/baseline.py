@@ -2,6 +2,7 @@
 """Compare the candidate with the exact upstream image scanned in the same CI job."""
 from collections import defaultdict
 import subprocess
+import datetime as dt
 
 SEVERITY = {"HIGH": 1, "CRITICAL": 2}
 
@@ -71,7 +72,17 @@ def compare(candidate, baseline, unresolved):
             continue
         i, b = eligible[0]
         prior[key].pop(i)
-        if v["Severity"] == "CRITICAL":
+        # Explicit owner risk acceptance, not a claim of remediation or non-reachability.
+        # Keep the finding in the raw scan and expire the acceptance automatically.
+        if (key[:2] == ("os-pkgs", "debian")
+            and os_info(candidate) == ("debian", "13")
+            and v["Severity"] == b["Severity"] == "CRITICAL"
+            and v["PkgName"] == "libxml2"
+            and v["VulnerabilityID"] == "CVE-2026-6653"
+            and v["InstalledVersion"] == b["InstalledVersion"] == "2.12.7+dfsg+really2.9.14-2.1+deb13u3"
+            and dt.date(2026, 12, 15) <= dt.datetime.now(dt.timezone.utc).date() <= dt.date(2027, 1, 15)):
+            inherited.append((v, "EXPLICIT CRITICAL RISK ACCEPTANCE: owner approved exact inherited Debian package; private LAN/VPN deployment only; reachability unverified; expires 2027-01-15; https://security-tracker.debian.org/tracker/CVE-2026-6653"))
+        elif v["Severity"] == "CRITICAL":
             review.append((v, "inherited critical finding requires specific review before publication"))
         else:
             inherited.append((v, "also in official upstream image; no fix listed"))
