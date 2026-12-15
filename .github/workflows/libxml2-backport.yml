@@ -87,6 +87,17 @@ jobs:
               # source patch if dpkg-buildpackage unapplied it.
               dpkg-source --before-build .
               test -f builddir/main/Makefile
+              # Out-of-tree Debian build: upstream test programs use relative
+              # fixture paths. Link the original patched fixtures, not copies
+              # from another release; keep every upstream test enabled.
+              for fixture in test result; do
+                test -d "$fixture"
+                if test ! -e "builddir/main/$fixture"; then
+                  ln -s "$(realpath "$fixture")" "builddir/main/$fixture"
+                fi
+                test -d "builddir/main/$fixture"
+              done
+              test -s builddir/main/test/threads/abc.xml
               make -C builddir/main check
               printf "Explicit upstream make check passed.\n" >> /out/provenance.txt
               cd /build
