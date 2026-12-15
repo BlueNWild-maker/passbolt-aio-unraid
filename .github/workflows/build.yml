@@ -1,0 +1,118 @@
+name: Build, test and scan Passbolt AIO
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: 'Official CE tag (latest-ce or versioned CE tag)'
+        default: latest-ce
+        type: string
+      release_stable:
+        description: 'Promote tested image to latest (requires release environment approval)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: passbolt-aio-build
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      candidate: ${{ steps.build.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static validation
+        run: |
+          for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("templates/passbolt-aio.xml")'
+      - name: Resolve upstream to immutable digest and build
+        id: build
+        env:
+          UPSTREAM: ${{ inputs.upstream || 'latest-ce' }}
+        run: |
+          set -euo pipefail
+          [[ "$UPSTREAM" =~ ^(latest-ce|[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-ce)$ ]]
+          base="passbolt/passbolt:$UPSTREAM"
+          digest=$(docker buildx imagetools inspect "$base" | awk '$1=="Digest:" && !seen++ {print $2}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker build --pull --no-cache --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t passbolt-aio:test .
+          printf 'Upstream: %s@%s\n' "$base" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "candidate=$digest" >> "$GITHUB_OUTPUT"
+      - name: Smoke test
+        run: bash tests/smoke.sh passbolt-aio:test
+      - name: Migration test from last published stable (if configured)
+        env:
+          PREVIOUS: ${{ vars.PREVIOUS_STABLE_IMAGE }}
+        if: ${{ vars.PREVIOUS_STABLE_IMAGE != '' }}
+        run: |
+          docker pull "$PREVIOUS"
+          PREVIOUS_IMAGE="$PREVIOUS" bash tests/smoke.sh passbolt-aio:test
+      - name: Vulnerability scan (all HIGH and CRITICAL findings block release)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: passbolt-aio:test
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+          format: table
+          scanners: vuln
+      - name: Save tested image
+        if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
+        run: docker save passbolt-aio:test | gzip > candidate.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
+        with:
+          name: tested-image
+          path: candidate.tar.gz
+          retention-days: 2
+  beta:
+    needs: test
+    if: ${{ github.ref == 'refs/heads/main' && vars.ENABLE_PUBLICATION == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-image
+      - name: Publish tested beta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gzip -dc candidate.tar.gz | docker load
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag passbolt-aio:test "$image:beta"
+          docker tag passbolt-aio:test "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker push "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker push "$image:beta"
+  stable:
+    needs: beta
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' }}
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-image
+      - name: Publish exactly the tested image to latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gzip -dc candidate.tar.gz | docker load
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag passbolt-aio:test "$image:latest"
+          docker push "$image:latest"

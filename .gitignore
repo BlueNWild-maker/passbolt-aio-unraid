@@ -1,0 +1,5 @@
+.env
+*.sql
+*.age
+*.tar.gz
+appdata/

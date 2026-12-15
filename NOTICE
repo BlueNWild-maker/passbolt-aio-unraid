@@ -1,0 +1,10 @@
+This independent wrapper is not affiliated with or endorsed by Passbolt SA.
+The MIT license covers only this repository's original packaging files.
+Passbolt CE and upstream packaging retain their upstream AGPL-3.0 licensing:
+https://github.com/passbolt/passbolt_api
+https://github.com/passbolt/passbolt_docker
+https://www.gnu.org/licenses/agpl-3.0.html
+MariaDB and other Debian packages retain their own licenses.
+Before publicly distributing images, verify the exact corresponding source,
+license notices and redistribution obligations for every shipped component.
+Do not imply official support or endorsement. The icon is original packaging art.

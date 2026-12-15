@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CommunityApplications>
+  <Profile>BlueN.Wild maintains the unofficial Passbolt CE all-in-one packaging for Unraid. Installation and packaging support is provided in the project issue tracker.</Profile>
+  <Icon>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/icon.png</Icon>
+  <WebPage>https://github.com/bluenwild-maker/passbolt-aio-unraid</WebPage>
+</CommunityApplications>
