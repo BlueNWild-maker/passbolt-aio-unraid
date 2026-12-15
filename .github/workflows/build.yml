@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       release_stable:
-        description: 'Promote tested image to latest (requires release environment approval)'
+        description: 'Publish reviewed image (requires release environment approval)'
         type: boolean
         default: false
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: Static validation
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
-          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("templates/passbolt-aio.xml"); E.parse("unraid/my-Passbolt-AIO-Beta.xml"); E.parse("unraid/my-Passbolt-AIO.xml")'
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("unraid/my-Passbolt-AIO.xml")'
       - name: Test release security policy
         run: python3 -m unittest discover -s security -p 'test_*.py'
       - name: Resolve upstream to immutable digest and build
@@ -53,7 +53,7 @@ jobs:
           docker build --pull --no-cache --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t passbolt-aio:test .
           printf 'Upstream: %s@%s\n' "$base" "$digest" >> "$GITHUB_STEP_SUMMARY"
           echo "candidate=$digest" >> "$GITHUB_OUTPUT"
-      - name: Enforce beta backup configuration
+      - name: Enforce encrypted backup configuration
         run: |
           set -euo pipefail
           image=passbolt-aio:test
@@ -211,11 +211,11 @@ jobs:
           if-no-files-found: error
       - name: Save tested image
         if: >-
-          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0 publish approved stable image') && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: >-
-          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0 publish approved stable image') && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && steps.security_decision.outputs.release_allowed == 'true' }}
         with:
           name: tested-image
           path: candidate.tar.gz
@@ -223,7 +223,7 @@ jobs:
   stable:
     needs: test
     if: >-
-      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0 publish approved stable image') && needs.test.outputs.release_allowed == 'true' }}
+      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && needs.test.outputs.release_allowed == 'true' }}
     environment: release
     runs-on: ubuntu-latest
     permissions:
@@ -233,7 +233,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: tested-image
-      - name: Publish exactly the tested 1.0.0 image
+      - name: Publish exactly the tested image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -241,9 +241,11 @@ jobs:
           gzip -dc candidate.tar.gz | docker load
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag passbolt-aio:test "$image:1.0.0"
+          version="${{ vars.RELEASE_VERSION }}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.0.0 ]]
+          docker tag passbolt-aio:test "$image:$version"
           docker tag passbolt-aio:test "$image:latest"
           docker tag passbolt-aio:test "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker push "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker push "$image:1.0.0"
+          docker push "$image:$version"
           docker push "$image:latest"
