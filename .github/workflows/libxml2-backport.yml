@@ -42,10 +42,10 @@ jobs:
             -v "$GITHUB_WORKSPACE/backport-output:/out" \
             debian:trixie-slim bash -euc '
               export DEBIAN_FRONTEND=noninteractive
-              printf "%s\n" \
-                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie main" \
-                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian-security trixie-security main" \
-                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie-updates main" > /etc/apt/sources.list.d/backport-source.list
+              # Reuse the image's existing signed Debian sources, including its keyring path.
+              test -s /etc/apt/sources.list.d/debian.sources
+              sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
+              grep -q "^Types: deb deb-src$" /etc/apt/sources.list.d/debian.sources
               apt-get update -o APT::Update::Error-Mode=any
               apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates
               apt-get build-dep -y libxml2
