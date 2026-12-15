@@ -22,7 +22,7 @@ jobs:
             'deb-src [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu noble-security main universe' > sources.list
           options=(-o "Dir::Etc::sourcelist=$PWD/sources.list" -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any)
           sudo apt-get "${options[@]}" update
-          apt-get "${options[@]}" source libxml2
+          apt-get "${options[@]}" source libxml2=2.9.14+dfsg-1.3ubuntu3.10
           shopt -s nullglob
           dirs=(libxml2-*/)
           test "${#dirs[@]}" = 1
@@ -82,6 +82,13 @@ jobs:
               cat /tmp/old-changelog >> debian/changelog
               # Keep the distribution package test suite enabled.
               DEB_BUILD_OPTIONS=parallel=2 dpkg-buildpackage -us -uc
+              # Explicit upstream regression tests; Debian packaging may omit the
+              # architecture-dependent test suite by default. Reapply the same
+              # source patch if dpkg-buildpackage unapplied it.
+              dpkg-source --before-build .
+              test -f builddir/main/Makefile
+              make -C builddir/main check
+              printf "Explicit upstream make check passed.\n" >> /out/provenance.txt
               cd /build
               old=(libxml2_*deb13u3_amd64.deb)
               new=(libxml2_*deb13u3+aio1_amd64.deb)
@@ -120,6 +127,8 @@ jobs:
           EOF
           docker build --platform linux/amd64 -t passbolt-aio:patched backport-output
           bash tests/smoke.sh passbolt-aio:patched
+      - name: Exercise restricted native Docker runtime with trusted TLS
+        run: bash tests/native-runtime-smoke.sh passbolt-aio:patched
       - name: Scan exact official upstream
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -263,6 +272,34 @@ jobs:
         with:
           name: passbolt-aio-isolated-vm-only
           path: vm-test-bundle/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Create native Unraid test candidate after source and runtime verification
+        if: ${{ steps.isolation_decision.outputs.isolated_allowed == 'true' }}
+        run: |
+          set -euo pipefail
+          # Previous steps must have succeeded, including signed-source retrieval,
+          # explicit library regression tests, ABI and exact payload checks,
+          # complete security scans, encrypted restore and restricted TLS runtime.
+          # The raw scanner still reports the exact distro CVE. This is a
+          # local test authorization only, NOT publication or production approval.
+          grep -Fx 'Explicit upstream make check passed.' backport-output/provenance.txt
+          grep -Fx 'Ubuntu source package: libxml2 2.9.14+dfsg-1.3ubuntu3.10' backport-output/provenance.txt
+          grep -Fx 'Debian source: libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3' backport-output/provenance.txt
+          mkdir -p native-test-bundle
+          cp vm-test-bundle/{passbolt-aio.tar.gz,image-id.txt,source-commit.txt,trivy-report.json,trivy-upstream.json,provenance.txt,CVE-2026-6653.patch} native-test-bundle/
+          cp tests/unraid-native-test.sh native-test-bundle/
+          printf 'true\n' > native-test-bundle/native-test-eligible.txt
+          printf '%s\n' 'Local synthetic-data test only. Upstream CVE remains in the scanner because Debian has not yet shipped the fix; signed Ubuntu source patch was rebuilt and verified in this run. No production or registry release authorization.' > native-test-bundle/TEST-ONLY.txt
+          cd native-test-bundle
+          sha256sum ./* > /tmp/native-test-sha256sums
+          mv /tmp/native-test-sha256sums SHA256SUMS
+      - name: Upload native Unraid test candidate (not a public release)
+        if: ${{ steps.isolation_decision.outputs.isolated_allowed == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: passbolt-aio-native-test
+          path: native-test-bundle/
           retention-days: 7
           if-no-files-found: error
       - name: Retain both security reports
