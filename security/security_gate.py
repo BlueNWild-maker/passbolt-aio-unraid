@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-def evaluate(report, exceptions, architecture, gawk_arch, today):
+def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_absent=False):
     if not isinstance(report, dict) or report.get("SchemaVersion") != 2:
         raise ValueError("Unexpected Trivy report schema")
     if report.get("ArtifactType") != "container_image":
@@ -32,8 +32,15 @@ def evaluate(report, exceptions, architecture, gawk_arch, today):
                     r.get("Class") == "os-pkgs" and r.get("Type") == "debian"
                     and os_info.get("Family") == "debian"
                     and str(os_info.get("Name", "")).split(".")[0] == e["debian_major"]
-                    and architecture == gawk_arch == e["architecture"] == "amd64"
-                    and v["PkgName"] == e["package"] == "gawk"
+                    and architecture == e["architecture"] == "amd64"
+                    and v["PkgName"] == e["package"]
+                    and (
+                        (e.get("condition") == "gawk-amd64" and gawk_arch == "amd64"
+                         and v["PkgName"] == "gawk" and v["VulnerabilityID"] == "CVE-2026-40469")
+                        or (e.get("condition") == "tpm2daemon-absent" and tpm2daemon_absent is True
+                            and v["VulnerabilityID"] == "CVE-2026-24882"
+                            and v["PkgName"] in {"dirmngr", "gnupg", "gnupg-l10n", "gnupg-utils", "gpg", "gpg-agent", "gpg-wks-client", "gpgconf", "gpgsm", "gpgv"})
+                    )
                     and v["VulnerabilityID"] == e["cve"]
                     and v["InstalledVersion"] == e["installed_version"]
                     and not v.get("FixedVersion")
@@ -54,12 +61,13 @@ def main():
     p.add_argument("--exceptions", type=Path, required=True)
     p.add_argument("--architecture", required=True)
     p.add_argument("--gawk-architecture", required=True)
+    p.add_argument("--tpm2daemon-absent", action="store_true", help="CI verified no TPM daemon executable or installed package")
     args = p.parse_args()
     blocked, accepted = evaluate(
         json.loads(args.report.read_text()),
         json.loads(args.exceptions.read_text()),
         args.architecture, args.gawk_architecture,
-        dt.datetime.now(dt.timezone.utc).date(),
+        dt.datetime.now(dt.timezone.utc).date(), args.tpm2daemon_absent,
     )
     print("## Release security gate")
     print(f"Blocking findings: {len(blocked)}; reviewed non-applicable findings: {len(accepted)}.")
