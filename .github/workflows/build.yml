@@ -60,8 +60,37 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '1'
-          format: table
+          format: json
+          output: trivy-report.json
           scanners: vuln
+      - name: Summarize security findings (including blocked builds)
+        if: ${{ always() && hashFiles('trivy-report.json') != '' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import collections, json
+          with open('trivy-report.json', encoding='utf-8') as f:
+              report = json.load(f)
+          rows = [v for result in report.get('Results', []) for v in (result.get('Vulnerabilities') or [])]
+          count = collections.Counter(v.get('Severity', 'UNKNOWN') for v in rows)
+          fixable = sum(bool(v.get('FixedVersion')) for v in rows)
+          print('## Security scan')
+          print(f"Findings: {len(rows)}; unique IDs: {len({v.get('VulnerabilityID') for v in rows})}; with listed fixes: {fixable}.")
+          print(f"Critical: {count['CRITICAL']}; High: {count['HIGH']}.")
+          if rows:
+              print('**Release remains blocked.** See the downloadable Trivy report for package-level details.')
+              for v in rows:
+                  if v.get('Severity') == 'CRITICAL':
+                      print(f"- {v.get('PkgName', '?')}: {v.get('VulnerabilityID', '?')} (fixed version: {v.get('FixedVersion') or 'not listed'})")
+          else:
+              print('No HIGH/CRITICAL findings reported by this scan; other release requirements still apply.')
+          PY
+      - name: Upload security report even when release is blocked
+        if: ${{ always() && hashFiles('trivy-report.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-security-report
+          path: trivy-report.json
+          retention-days: 30
       - name: Save tested image
         if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
