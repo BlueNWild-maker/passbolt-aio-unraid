@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       candidate: ${{ steps.build.outputs.candidate }}
+      release_allowed: ${{ steps.security_decision.outputs.release_allowed }}
     steps:
       - uses: actions/checkout@v4
       - name: Static validation
@@ -43,6 +44,8 @@ jobs:
           base="passbolt/passbolt:$UPSTREAM"
           digest=$(docker buildx imagetools inspect "$base" | awk '$1=="Digest:" && !seen++ {print $2}')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull --platform linux/amd64 "$base@$digest"
+          docker tag "$base@$digest" passbolt-aio:upstream
           docker build --pull --no-cache --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t passbolt-aio:test .
           printf 'Upstream: %s@%s\n' "$base" "$digest" >> "$GITHUB_STEP_SUMMARY"
           echo "candidate=$digest" >> "$GITHUB_OUTPUT"
@@ -55,7 +58,19 @@ jobs:
         run: |
           docker pull "$PREVIOUS"
           PREVIOUS_IMAGE="$PREVIOUS" bash tests/smoke.sh passbolt-aio:test
+      - name: Scan exact upstream Passbolt baseline
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: passbolt-aio:upstream
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: trivy-upstream.json
+          scanners: vuln
       - name: Vulnerability scan (retain all HIGH and CRITICAL findings)
+        env:
+          TRIVY_SKIP_DB_UPDATE: 'true'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: passbolt-aio:test
@@ -91,9 +106,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: trivy-security-report
-          path: trivy-report.json
+          path: |
+            trivy-report.json
+            trivy-upstream.json
           retention-days: 30
-      - name: Enforce reviewed security release gate
+      - name: Compare security findings and decide release eligibility
+        id: security_decision
         run: |
           set -euo pipefail
           arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:test)
@@ -135,19 +153,19 @@ jobs:
           '; then
             proof+=(--curl-fixed-backport)
           fi
-          python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 security/security_gate.py trivy-report.json --baseline trivy-upstream.json --decision-output "$GITHUB_OUTPUT" --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
-        if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
+        if: ${{ vars.ENABLE_PUBLICATION == 'true' && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
       - uses: actions/upload-artifact@v4
-        if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
+        if: ${{ vars.ENABLE_PUBLICATION == 'true' && steps.security_decision.outputs.release_allowed == 'true' }}
         with:
           name: tested-image
           path: candidate.tar.gz
           retention-days: 2
   beta:
     needs: test
-    if: ${{ github.ref == 'refs/heads/main' && vars.ENABLE_PUBLICATION == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.ENABLE_PUBLICATION == 'true' && needs.test.outputs.release_allowed == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
