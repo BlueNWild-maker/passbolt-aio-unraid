@@ -14,3 +14,15 @@ load_db() {
   export DATASOURCES_DEFAULT_USERNAME=passbolt DATASOURCES_DEFAULT_DATABASE=passbolt
   export DATASOURCES_DEFAULT_PASSWORD="$pw"
 }
+
+validate_backup_policy() {
+  case "${AIO_REQUIRE_ENCRYPTED_BACKUP:-false}" in
+    true) [[ -n ${AIO_BACKUP_AGE_RECIPIENT:-} ]] || fail 'Encrypted backups require an age public recipient.' ;;
+    false) ;;
+    *) fail 'Invalid AIO_REQUIRE_ENCRYPTED_BACKUP; use true or false.' ;;
+  esac
+  if [[ -n ${AIO_BACKUP_AGE_RECIPIENT:-} ]]; then
+    [[ $AIO_BACKUP_AGE_RECIPIENT =~ ^age1[0-9a-z]+$ ]] || fail 'Expected an age public recipient.'
+    printf test | age -r "$AIO_BACKUP_AGE_RECIPIENT" >/dev/null || fail 'Invalid age public recipient.'
+  fi
+}
