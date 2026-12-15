@@ -210,17 +210,17 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Save tested image
-        if: ${{ vars.ENABLE_PUBLICATION == 'true' && steps.security_decision.outputs.release_allowed == 'true' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0: publish approved stable image') && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ vars.ENABLE_PUBLICATION == 'true' && steps.security_decision.outputs.release_allowed == 'true' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0: publish approved stable image') && steps.security_decision.outputs.release_allowed == 'true' }}
         with:
           name: tested-image
           path: candidate.tar.gz
           retention-days: 2
   stable:
     needs: test
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && needs.test.outputs.release_allowed == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' || github.event_name == 'push' && github.event.head_commit.message == 'Release 1.0.0: publish approved stable image') && needs.test.outputs.release_allowed == 'true' }}
     environment: release
     runs-on: ubuntu-latest
     permissions:
