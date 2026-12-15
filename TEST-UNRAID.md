@@ -92,3 +92,30 @@ sudo docker rm Passbolt-AIO-Isolated-Test
 Die gesamte Test-VM und ihre Testdatenträger nach Abschluss löschen, statt sie mit laufendem Testsystem wieder ans LAN anzuschließen. Bei Fehlern ausschließlich bereinigte Logs teilen, niemals Registrierungslinks, private Schlüssel, Datenbankdateien oder Recovery-Kits.
 
 Die VM-Testprozedur und der Artefakt-Export sind neu und müssen noch im konkreten Unraid-System verifiziert werden. Die automatisierten CI-Funktionstests sind kein Ersatz für diese Prüfung.
+
+
+## Nativer Unraid-Docker-Test nach bestandener Sicherheitsfreigabe
+
+Erst wenn GitHub Actions die Veröffentlichung als zulässig bewertet und das Artefakt **passbolt-aio-local-test** bereitstellt, kann der gleiche geprüfte Container ohne VM im nativen Docker-Dienst von Unraid getestet werden. Das Artefakt direkt aus dem richtigen Repository und konkreten Run beziehen, den Commit und die Freigabe prüfen, nach Unraid übertragen und in ein eigenes, nicht öffentlich freigegebenes Verzeichnis entpacken.
+
+Voraussetzungen: ein eigener Test-FQDN (nicht der produktive Passbolt-Hostname), ein für diesen Namen gültiges, vertrauenswürdiges TLS-Zertifikat samt privatem Schlüssel (z. B. via DNS-01, ohne öffentliche Portfreigabe), ein age-Public-Recipient, dessen private Identität getrennt/off-host gesichert ist, und bereits vorhandener administrativer SSH-Zugang zu Unraid. Keine Produktionszertifikate oder Datenbankdateien wiederverwenden. Den privaten Schlüssel nicht per Chat, GitHub oder öffentlichen Shares übertragen.
+
+~~~bash
+cd /pfad/zum/entpackten/test-artefakt
+sha256sum -c SHA256SUMS
+bash unraid-native-test.sh "$PWD" passbolt-test.example.org \
+  /sicherer/pfad/test-fullchain.pem /sicherer/pfad/test-privkey.pem \
+  age1DEIN_OEFFENTLICHER_RECIPIENT
+~~~
+
+Die Beispielwerte sind Platzhalter. Das Skript überprüft die Freigabedatei, die Image-ID, Commit- und Quelllabels, Zertifikatskette, Hostname und Schlüsselübereinstimmung. Es legt ausschließlich eine neue Testinstanz und ein eigenes internes Docker-Bridge-Netz ohne veröffentlichte Ports an; es ändert weder bestehende Container noch Reverse Proxy, DNS, Firewall oder System-Zertifikatsspeicher. Verschlüsselte Backups sind verpflichtend. Der ausgegebene SSH-Tunnel verbindet nur die lokale Loopback-Adresse des Test-PCs mit dem internen Container. Kein neuer SSH-Dienst muss aktiviert werden. In der Windows-hosts-Datei ausschließlich den dedizierten Testnamen temporär auf 127.0.0.1 zeigen lassen; anschließend mit einem separaten Browserprofil und unveränderter Zertifikatsprüfung testen. Port 443 am Test-PC muss frei sein. Bei SSH- oder TLS-Fehlern nicht auf eine offene Portfreigabe oder unsichere Zertifikatsausnahme ausweichen.
+
+Nach dem Test:
+
+~~~bash
+docker stop Passbolt-AIO-Native-Test
+docker rm Passbolt-AIO-Native-Test
+docker network rm passbolt-aio-native-test-internal
+~~~
+
+SSH-Tunnel schließen, Test-hosts-Eintrag zurücknehmen und die ausschließlich dafür angelegte Appdata nach eigener Prüfung löschen. Der Launcher löscht bewusst keine vorhandenen Daten. Das native Verfahren wurde noch nicht auf einem echten Unraid-Host getestet. Bis zur Freigabe ist ausschließlich die oben dokumentierte getrennte VM vorgesehen.
