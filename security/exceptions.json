@@ -257,5 +257,113 @@
     "reason": "curl upstream confirms the fix in 8.21.0; the official signed Debian 8.23.0 backport contains the fixed release. Accept only if both installed packages, package integrity and runtime curl/libcurl versions are verified; Trivy still applies the stable distribution's source-package status.",
     "evidence": "https://curl.se/docs/CVE-2026-8458.html",
     "package_evidence": "https://packages.debian.org/trixie-backports/curl"
+  },
+  {
+    "cve": "CVE-2026-9538",
+    "package": "libperl5.40",
+    "installed_version": "5.40.1-6+deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "archive-tar-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The vulnerability is in the Perl Archive::Tar module. The AIO uses GNU tar instead; the affected module and its CLI frontends are removed from the runtime. CI must verify their absence, including the Perl import paths. No package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-9538"
+  },
+  {
+    "cve": "CVE-2026-9538",
+    "package": "perl",
+    "installed_version": "5.40.1-6+deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "archive-tar-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The vulnerability is in the Perl Archive::Tar module. The AIO uses GNU tar instead; the affected module and its CLI frontends are removed from the runtime. CI must verify their absence, including the Perl import paths. No package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-9538"
+  },
+  {
+    "cve": "CVE-2026-9538",
+    "package": "perl-modules-5.40",
+    "installed_version": "5.40.1-6+deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "archive-tar-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The vulnerability is in the Perl Archive::Tar module. The AIO uses GNU tar instead; the affected module and its CLI frontends are removed from the runtime. CI must verify their absence, including the Perl import paths. No package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-9538"
+  },
+  {
+    "cve": "CVE-2026-9538",
+    "package": "perl-base",
+    "installed_version": "5.40.1-6+deb13u1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "archive-tar-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The vulnerability is in the Perl Archive::Tar module. The AIO uses GNU tar instead; the affected module and its CLI frontends are removed from the runtime. CI must verify their absence, including the Perl import paths. No package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-9538"
+  },
+  {
+    "cve": "CVE-2025-69720",
+    "package": "libncurses6",
+    "installed_version": "6.5+20250216-2",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "infocmp-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker identifies the vulnerable code in the infocmp command, not the shared ncurses library. The unused diagnostic executable is removed and CI must verify absence from the candidate image; no package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2025-69720"
+  },
+  {
+    "cve": "CVE-2025-69720",
+    "package": "libncursesw6",
+    "installed_version": "6.5+20250216-2",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "infocmp-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker identifies the vulnerable code in the infocmp command, not the shared ncurses library. The unused diagnostic executable is removed and CI must verify absence from the candidate image; no package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2025-69720"
+  },
+  {
+    "cve": "CVE-2025-69720",
+    "package": "libtinfo6",
+    "installed_version": "6.5+20250216-2",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "infocmp-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker identifies the vulnerable code in the infocmp command, not the shared ncurses library. The unused diagnostic executable is removed and CI must verify absence from the candidate image; no package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2025-69720"
+  },
+  {
+    "cve": "CVE-2025-69720",
+    "package": "ncurses-base",
+    "installed_version": "6.5+20250216-2",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "infocmp-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker identifies the vulnerable code in the infocmp command, not the shared ncurses library. The unused diagnostic executable is removed and CI must verify absence from the candidate image; no package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2025-69720"
+  },
+  {
+    "cve": "CVE-2025-69720",
+    "package": "ncurses-bin",
+    "installed_version": "6.5+20250216-2",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "condition": "infocmp-absent",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker identifies the vulnerable code in the infocmp command, not the shared ncurses library. The unused diagnostic executable is removed and CI must verify absence from the candidate image; no package metadata is removed.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2025-69720"
   }
 ]
