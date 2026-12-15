@@ -47,6 +47,20 @@ class GateTests(unittest.TestCase):
         self.v.update(VulnerabilityID="CVE-2026-24882", PkgName="gpg", InstalledVersion="2.4.7-21+deb13u1+b5", Severity="HIGH", FixedVersion="2.4.9-4")
         self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,True))),(1,0))
 
+    def test_homed_exception_requires_proof(self):
+        self.v.update(VulnerabilityID="CVE-2026-16742", PkgName="systemd", InstalledVersion="257.13-1~deb13u1", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,homed_absent=True))),(0,1))
+        self.v["PkgName"]="systemd-homed"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,homed_absent=True))),(1,0))
+
+    def test_xml_python_exception_does_not_cover_other_xml_findings(self):
+        self.v.update(VulnerabilityID="CVE-2026-74860", PkgName="libxml2", InstalledVersion="2.12.7+dfsg+really2.9.14-2.1+deb13u3", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,libxml2_python_absent=True))),(0,1))
+        self.v["VulnerabilityID"]="CVE-2026-6653"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,libxml2_python_absent=True))),(1,0))
+
     def test_missing_scan_fails(self):
         with self.assertRaises(ValueError):
             evaluate({},self.e,"amd64","amd64",self.date)
