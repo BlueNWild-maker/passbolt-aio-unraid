@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 source /usr/local/lib/aio/common.sh
+validate_backup_policy
 [[ ${APP_FULL_BASE_URL:-} =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail 'Set APP_FULL_BASE_URL to the final HTTPS origin, without trailing slash.'
 [[ ${AIO_BACKUP_INTERVAL:-} =~ ^[0-9]{1,8}$ ]] || fail 'Invalid backup interval'
 [[ ${AIO_BACKUP_RETENTION:-} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid backup retention'
