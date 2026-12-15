@@ -125,6 +125,16 @@ jobs:
           '; then
             proof+=(--libxml2-python-absent)
           fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            expected=8.23.0-2~bpo13+1
+            test "$(dpkg-query -W -f="\${Version}" curl)" = "$expected"
+            test "$(dpkg-query -W -f="\${Version}" libcurl4t64)" = "$expected"
+            verification=$(dpkg -V curl libcurl4t64)
+            test -z "$verification"
+            curl --version | head -1 | grep -Eq "^curl 8[.]23[.]0 .*libcurl/8[.]23[.]0([[:space:]]|$)"
+          '; then
+            proof+=(--curl-fixed-backport)
+          fi
           python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
         if: ${{ vars.ENABLE_PUBLICATION == 'true' }}
