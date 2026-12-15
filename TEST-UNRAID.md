@@ -23,6 +23,23 @@ sudo docker image inspect "$IMAGE_ID"
 
 Der Workflow erstellt kein solches Artefakt, solange die Sicherheitssperre besteht. Ein grüner Workflow allein ist keine Freigabe.
 
+### Gepatchter Entwicklungskandidat für die getrennte VM
+
+Der experimentelle Branch `security/libxml2-backport` hat den Ubuntu-Quellcodepatch gegen Debian kompiliert. ABI-/Symbolprüfung, PHP-DOM-Test und Docker-Smoke-Tests waren erfolgreich. Der zusätzliche Workflow scannt nun den gepatchten Kandidaten erneut vollständig gegen das exakte Basisimage. Nur bei erfolgreichem Build, vollständigen Scans, ohne neue/verschärfte Blocker und bei höchstens dem noch nicht unabhängig freigegebenen, exakt gepatchten libxml2-Befund wird das Artefakt `passbolt-aio-isolated-vm-only` angeboten. Es ist **keine native Unraid- oder Produktionsfreigabe** und enthält keine Freigabedatei für den nativen Launcher.
+
+Wenn das Artefakt im [experimentellen Workflow](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/workflows/libxml2-backport.yml) verfügbar ist, direkt aus dem richtigen Run laden:
+
+~~~bash
+unzip passbolt-aio-isolated-vm-only.zip -d ~/passbolt-local-test
+cd ~/passbolt-local-test
+sha256sum -c SHA256SUMS
+cat ISOLATED-VM-ONLY.txt
+sudo docker load -i passbolt-aio.tar.gz
+sudo docker image inspect "$(cat image-id.txt)"
+~~~
+
+Danach Netzwerkadapter der VM entfernen und Abschnitt 3 für das CI-Artefakt verwenden. Die Sicherheitsberichte und die Patch-Provenienz befinden sich im Paket. Die Produktionsfreigabe bleibt unverändert gesperrt.
+
 ### Alternativ für den isolierten Entwicklungstest jetzt
 
 Der unveröffentlichte Hauptbranch kann in der separaten VM lokal gebaut werden. Das ist **nicht** das byte-identische CI-Image: Paketquellen können seit dem geprüften Run aktualisiert worden sein. Das Image bleibt ausschließlich in der später getrennten VM. Es ist nicht für den produktiven Unraid-Docker-Dienst geeignet. Der folgende Commit enthält das Testskript und die zuvor erfolgreich getestete Container-Paketierung.
