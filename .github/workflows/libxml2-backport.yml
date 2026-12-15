@@ -1,0 +1,114 @@
+name: Experimental libxml2 source backport (no publication)
+on:
+  push:
+    branches: [security/libxml2-backport]
+    paths: ['.github/workflows/libxml2-backport.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-backport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Ubuntu's source patch via signed APT metadata
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ubuntu-src" "$GITHUB_WORKSPACE/backport-output"
+          cd "$RUNNER_TEMP/ubuntu-src"
+          printf '%s\n' \
+            'deb-src [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble-updates main universe' \
+            'deb-src [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu noble-security main universe' > sources.list
+          options=(-o "Dir::Etc::sourcelist=$PWD/sources.list" -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any)
+          sudo apt-get "${options[@]}" update
+          apt-get "${options[@]}" source libxml2
+          shopt -s nullglob
+          dirs=(libxml2-*/)
+          test "${#dirs[@]}" = 1
+          cd "${dirs[0]}"
+          version=$(dpkg-parsechangelog --show-field Version)
+          dpkg --compare-versions "$version" ge '2.9.14+dfsg-1.3ubuntu3.8'
+          dpkg --compare-versions "$version" lt '2.10~'
+          test -s debian/patches/CVE-2026-6653.patch
+          cp debian/patches/CVE-2026-6653.patch "$GITHUB_WORKSPACE/backport-output/"
+          printf 'Ubuntu source package: libxml2 %s\n' "$version" > "$GITHUB_WORKSPACE/backport-output/provenance.txt"
+          cd "$GITHUB_WORKSPACE/backport-output"
+          sha256sum CVE-2026-6653.patch >> provenance.txt
+      - name: Build patched Debian source in an isolated Debian environment
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/amd64 \
+            -v "$GITHUB_WORKSPACE/backport-output:/out" \
+            debian:trixie-slim bash -euc '
+              export DEBIAN_FRONTEND=noninteractive
+              printf "%s\n" \
+                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie main" \
+                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian-security trixie-security main" \
+                "deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie-updates main" > /etc/apt/sources.list.d/backport-source.list
+              apt-get update -o APT::Update::Error-Mode=any
+              apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates
+              apt-get build-dep -y libxml2
+              mkdir /build
+              cd /build
+              base="2.12.7+dfsg+really2.9.14-2.1+deb13u3"
+              apt-get source "libxml2=$base"
+              apt-get download "libxml2=$base"
+              shopt -s nullglob
+              dirs=(libxml2-*/)
+              test "${#dirs[@]}" = 1
+              cd "${dirs[0]}"
+              test "$(dpkg-parsechangelog --show-field Version)" = "$base"
+              # Reject drift, fuzzy or reverse application; do not modify the Debian ABI.
+              patch --dry-run --batch --forward --fuzz=0 -p1 < /out/CVE-2026-6653.patch
+              cp /out/CVE-2026-6653.patch debian/patches/aio-CVE-2026-6653.patch
+              printf "\naio-CVE-2026-6653.patch\n" >> debian/patches/series
+              dpkg-source --before-build .
+              cp debian/changelog /tmp/old-changelog
+              printf "libxml2 (%s+aio1) trixie; urgency=medium\n\n  * Experimental ABI-compatible CVE-2026-6653 source backport.\n    Not an official Debian or Ubuntu package.\n\n -- Passbolt AIO packaging <maintainer@example.invalid>  Tue, 15 Dec 2026 00:00:00 +0000\n\n" "$base" > debian/changelog
+              cat /tmp/old-changelog >> debian/changelog
+              # Keep the distribution package test suite enabled.
+              DEB_BUILD_OPTIONS=parallel=2 dpkg-buildpackage -us -uc
+              cd /build
+              old=(libxml2_*deb13u3_amd64.deb)
+              new=(libxml2_*deb13u3+aio1_amd64.deb)
+              test "${#old[@]}" = 1 && test "${#new[@]}" = 1
+              dpkg-deb -x "${old[0]}" /tmp/original
+              dpkg-deb -x "${new[0]}" /tmp/patched
+              original=$(find /tmp/original -type f -name "libxml2.so.2.*" -print -quit)
+              patched=$(find /tmp/patched -type f -name "libxml2.so.2.*" -print -quit)
+              test -n "$original" && test -n "$patched"
+              readelf -d "$original" | grep SONAME > /tmp/old-soname
+              readelf -d "$patched" | grep SONAME > /tmp/new-soname
+              diff -u /tmp/old-soname /tmp/new-soname
+              nm -D --defined-only "$original" | awk "{print \$NF}" | sort -u > /tmp/old-symbols
+              nm -D --defined-only "$patched" | awk "{print \$NF}" | sort -u > /tmp/new-symbols
+              comm -23 /tmp/old-symbols /tmp/new-symbols > /tmp/missing-symbols
+              test ! -s /tmp/missing-symbols
+              printf "Debian source: libxml2 %s\n" "$base" >> /out/provenance.txt
+              printf "SONAME unchanged; original exported symbols retained.\n" >> /out/provenance.txt
+              cp "${new[0]}" /out/libxml2-candidate.deb
+              cp ./*.dsc ./*.debian.tar.* ./*.orig.tar.* /out/
+              cd /out
+              sha256sum libxml2-candidate.deb >> provenance.txt
+              chmod a+r /out/*
+            '
+      - name: Test patched library in the AIO candidate
+        run: |
+          set -euo pipefail
+          docker build --pull --platform linux/amd64 --build-arg PASSBOLT_BASE=passbolt/passbolt:latest-ce -t passbolt-aio:unpatched .
+          cat > backport-output/Dockerfile <<'EOF'
+          FROM passbolt-aio:unpatched
+          COPY libxml2-candidate.deb /tmp/libxml2-candidate.deb
+          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/libxml2-candidate.deb && rm -f /tmp/libxml2-candidate.deb && rm -rf /var/lib/apt/lists/* && php -r 'if (!class_exists("DOMDocument")) exit(1); $d = new DOMDocument(); if (!$d->loadXML("<ok/>")) exit(1);'
+          EOF
+          docker build --platform linux/amd64 -t passbolt-aio:patched backport-output
+          bash tests/smoke.sh passbolt-aio:patched
+      - name: Retain source evidence and candidate package for review only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-libxml2-backport
+          path: backport-output/
+          retention-days: 7
+          if-no-files-found: warn
