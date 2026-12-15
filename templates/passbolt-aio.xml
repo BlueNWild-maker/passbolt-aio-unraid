@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Container version="2">
+  <Name>Passbolt-AIO</Name>
+  <Repository>ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest</Repository>
+  <Registry>https://github.com/bluenwild-maker/passbolt-aio-unraid/pkgs/container/passbolt-aio-unraid</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <ExtraParams>--security-opt=no-new-privileges:true --stop-timeout=60</ExtraParams>
+  <Icon>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/icon.png</Icon>
+  <Overview>Unofficial Passbolt CE for Unraid with an embedded MariaDB database. No separate database container or Compose required. HTTPS and persistent appdata are required. Initial administrator invitation is available locally to the server operator. Backups and upstream update checks are included. Not maintained by Passbolt SA.</Overview>
+  <Project>https://github.com/bluenwild-maker/passbolt-aio-unraid</Project>
+  <Support>https://github.com/bluenwild-maker/passbolt-aio-unraid/issues</Support>
+  <TemplateURL>https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/templates/passbolt-aio.xml</TemplateURL>
+  <ReadMe>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/README.md</ReadMe>
+  <Category>Tools:Utilities</Category>
+  <ExtraSearchTerms>password manager credentials secure notes passbolt mariadb all in one</ExtraSearchTerms>
+  <Requires>Trusted HTTPS certificate and matching private key; working DNS; private LAN or VPN. SMTP optional for initial local testing. x86-64. Keep recovery kits and off-host backups.</Requires>
+  <Beta>false</Beta>
+  <DefaultTagDescription>Stable release channel</DefaultTagDescription>
+  <License>AGPL-3.0-only (upstream); MIT (wrapper)</License>
+  <Config Name="HTTPS Port" Target="443" Default="8445" Mode="tcp" Description="HTTPS port; use a trusted certificate or TLS reverse proxy." Type="Port" Display="always" Required="true" Mask="false">8445</Config>
+  <Config Name="Application URL" Target="APP_FULL_BASE_URL" Default="" Description="Final HTTPS origin, e.g. https://vault.example.org; no trailing slash." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/passbolt-aio" Mode="rw" Description="Persistent database, private settings and backups. Restrict host access." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio</Config>
+  <Config Name="GPG Keys" Target="/etc/passbolt/gpg" Default="/mnt/user/appdata/passbolt-aio/gpg" Mode="rw" Description="Persistent server GPG keys. Never delete on updates." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio/gpg</Config>
+  <Config Name="JWT Keys" Target="/etc/passbolt/jwt" Default="/mnt/user/appdata/passbolt-aio/jwt" Mode="rw" Description="Persistent server JWT keys." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio/jwt</Config>
+  <Config Name="Initial Admin Email" Target="AIO_ADMIN_EMAIL" Default="" Description="Optional first administrator email. Invitation saved privately in appdata/secrets/admin-setup.txt; never in logs." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Admin First Name" Target="AIO_ADMIN_FIRSTNAME" Default="IT" Type="Variable" Display="advanced" Required="false" Mask="false">IT</Config>
+  <Config Name="Admin Last Name" Target="AIO_ADMIN_LASTNAME" Default="Admin" Type="Variable" Display="advanced" Required="false" Mask="false">Admin</Config>
+  <Config Name="Backup Interval (seconds)" Target="AIO_BACKUP_INTERVAL" Default="86400" Description="86400 = daily. 0 disables scheduled backups, but not pre-start snapshots." Type="Variable" Display="advanced" Required="true" Mask="false">86400</Config>
+  <Config Name="Daily Backup Retention (days)" Target="AIO_BACKUP_RETENTION" Default="30" Type="Variable" Display="advanced" Required="true" Mask="false">30</Config>
+  <Config Name="Backup age Recipient" Target="AIO_BACKUP_AGE_RECIPIENT" Default="" Description="Required age public key for encrypted backups. Keep private key off-server." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="TLS Fullchain" Target="/etc/ssl/certs/certificate.crt" Default="" Mode="ro" Description="Host path to a trusted fullchain PEM for the configured HTTPS hostname. Required; do not bypass certificate checks." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="TLS Private Key" Target="/etc/ssl/certs/certificate.key" Default="" Mode="ro" Description="Host path to the matching private key PEM, protected from other users. Required." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Require encrypted backups" Target="AIO_REQUIRE_ENCRYPTED_BACKUP" Default="true" Description="Keep enabled. Refuse startup if a valid age recipient is missing." Type="Variable" Display="advanced" Required="true" Mask="false">true</Config>
+  <Config Name="Reverse Proxy" Target="PASSBOLT_SECURITY_PROXIES_ACTIVE" Default="false" Description="Enable only behind a trusted reverse proxy; restrict direct backend access." Type="Variable" Display="advanced" Required="true" Mask="false">false</Config>
+  <Config Name="SMTP Host" Target="EMAIL_TRANSPORT_DEFAULT_HOST" Default="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP Port" Target="EMAIL_TRANSPORT_DEFAULT_PORT" Default="587" Type="Variable" Display="advanced" Required="false" Mask="false">587</Config>
+  <Config Name="SMTP Username" Target="EMAIL_TRANSPORT_DEFAULT_USERNAME" Default="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP Password" Target="EMAIL_TRANSPORT_DEFAULT_PASSWORD" Default="" Description="Optional; stored in Unraid Docker template. Prefer configuring in Passbolt UI." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="SMTP STARTTLS" Target="EMAIL_TRANSPORT_DEFAULT_TLS" Default="true" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="SMTP From" Target="EMAIL_DEFAULT_FROM" Default="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="Etc/UTC" Type="Variable" Display="advanced" Required="false" Mask="false">Etc/UTC</Config>
+</Container>

@@ -15,7 +15,7 @@ mkdir -p /boot/config/plugins/dockerMan/templates-user
 curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ~~~
 
-Docker → Add Container → Passbolt-AIO. Set the final HTTPS URL, trusted certificate/key, age public recipient and persistent paths. Default HTTPS port: 8445. Private LAN/VPN only; verify backend TLS when using a reverse proxy. No Community Applications listing.
+Docker → Add Container → Passbolt-AIO. Set the final HTTPS URL, trusted certificate/key, age public recipient and persistent paths. Default HTTPS port: 8445. Private LAN/VPN only; verify backend TLS when using a reverse proxy. Community Applications listing planned; manual installation until approval.
 
 ~~~sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
