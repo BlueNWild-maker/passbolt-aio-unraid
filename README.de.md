@@ -1,6 +1,6 @@
 # Passbolt CE AIO für Unraid
 
-**Entwicklungsstand: noch nicht als Docker-Image getestet. Keine echten Zugangsdaten hinterlegen.** Dieses inoffizielle Paket erweitert das offizielle Passbolt-CE-Image um eine interne MariaDB. Es ist kein separater DB-Container nötig. Die englische README enthält vollständige Betriebs-, Restore- und Release-Anleitungen.
+**Entwicklungsstand: automatisierte Docker-Funktionstests bestanden; praktische Unraid-/Browser-Tests und Sicherheitsfreigabe stehen noch aus. Keine echten Zugangsdaten hinterlegen.** Dieses inoffizielle Paket erweitert das offizielle Passbolt-CE-Image um eine interne MariaDB. Es ist kein separater DB-Container nötig. Die englische README enthält vollständige Betriebs-, Restore- und Release-Anleitungen.
 
 ## Einrichtung nach Veröffentlichung
 
@@ -25,4 +25,4 @@ Appdata unter /mnt/user/appdata/passbolt-aio; separate GPG-/JWT-Mounts beibehalt
 
 ## Veröffentlichung und Updates
 
-GitHub Actions prüft täglich das offizielle Image, baut, testet und scannt. Veröffentlichungen sind zunächst deaktiviert. Nach Sicherheits-/Lizenzprüfung und Unraid-Test ENABLE_PUBLICATION=true setzen, vorher geschützte Umgebung release mit erforderlichen Reviewern konfigurieren. Automatisch wird beta bereitgestellt, latest nur über manuellen Workflow-Aufruf und konfigurierte Freigabe. Für Migrationstests vorheriges Stable-Image als unveränderlichen Digest in PREVIOUS_STABLE_IMAGE setzen. GHCR-Paket öffentlich stellen. Danach Repository im offiziellen CA-Portal einreichen: https://ca.unraid.net/submit. Unraid selbst entscheidet über die Freigabe.
+GitHub Actions prüft täglich das offizielle Image, baut, testet und scannt das exakte Basisimage und den AIO-Kandidaten. Neue oder verschärfte HIGH-/CRITICAL-Befunde, verfügbare Korrekturen und ungeprüfte geerbte CRITICAL-Befunde sperren die Veröffentlichung. Geerbte HIGH-Befunde ohne verfügbaren Fix werden separat dokumentiert. Ein grüner Build bestätigt die Funktionstests und abgeschlossene Sicherheitsanalyse, nicht automatisch die Freigabe. Der Workflow zeigt die Freigabeentscheidung separat an; bei einer Sperre wird kein Image veröffentlicht. Veröffentlichungen sind zunächst deaktiviert. Nach Sicherheits-/Lizenzprüfung und Unraid-Test ENABLE_PUBLICATION=true setzen, vorher geschützte Umgebung release mit erforderlichen Reviewern konfigurieren. Automatisch wird beta bereitgestellt, latest nur über manuellen Workflow-Aufruf und konfigurierte Freigabe. Für Migrationstests vorheriges Stable-Image als unveränderlichen Digest in PREVIOUS_STABLE_IMAGE setzen. GHCR-Paket öffentlich stellen. Danach Repository im offiziellen CA-Portal einreichen: https://ca.unraid.net/submit. Unraid selbst entscheidet über die Freigabe.
