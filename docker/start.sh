@@ -8,6 +8,26 @@ export PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_FULLBASEURL_ENFORCE
 mountpoint -q /config || fail 'Mount persistent /config'
 mountpoint -q /etc/passbolt/gpg || fail 'Mount persistent /etc/passbolt/gpg'
 mountpoint -q /etc/passbolt/jwt || fail 'Mount persistent /etc/passbolt/jwt'
+# Bind mounts hide the permissions shipped in the upstream image.
+# Upstream generates and imports the GPG server key as www-data.
+# Keep the entire key directory private instead of granting world write access.
+chown www-data:www-data /etc/passbolt/gpg
+chmod 0700 /etc/passbolt/gpg
+for key in /etc/passbolt/gpg/serverkey.asc /etc/passbolt/gpg/serverkey_private.asc; do
+  [[ ! -L "$key" ]] || fail 'Refusing symlink for server key'
+  if [[ -e "$key" ]]; then
+    [[ -s "$key" && -f "$key" ]] || fail 'Invalid or empty server key; inspect or restore'
+    chown www-data:www-data "$key"
+    chmod 0600 "$key"
+  fi
+done
+if [[ -e /etc/passbolt/gpg/serverkey.asc && ! -e /etc/passbolt/gpg/serverkey_private.asc ]] ||
+   [[ ! -e /etc/passbolt/gpg/serverkey.asc && -e /etc/passbolt/gpg/serverkey_private.asc ]]; then
+  fail 'Incomplete GPG key pair; restore both keys rather than regenerate'
+fi
+# The official entrypoint creates JWT keys and adjusts ownership itself.
+chown root:www-data /etc/passbolt/jwt
+chmod 0750 /etc/passbolt/jwt
 chown root:mysql /config
 chmod 0710 /config
 install -d -m 0700 /config/secrets /config/backups
