@@ -68,6 +68,20 @@ class GateTests(unittest.TestCase):
         self.v["InstalledVersion"]="8.14.1-2+deb13u7"
         self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,curl_fixed_backport=True))),(1,0))
 
+    def test_archive_tar_absence_required(self):
+        self.v.update(VulnerabilityID="CVE-2026-9538", PkgName="perl-modules-5.40", InstalledVersion="5.40.1-6+deb13u1", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date,archive_tar_absent=True))),(0,1))
+        self.v["FixedVersion"]="5.40.1-6+deb13u2"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date,archive_tar_absent=True))),(1,0))
+
+    def test_infocmp_absence_required(self):
+        self.v.update(VulnerabilityID="CVE-2025-69720", PkgName="libncurses6", InstalledVersion="6.5+20250216-2", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date,infocmp_absent=True))),(0,1))
+        self.v["VulnerabilityID"]="CVE-other"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","absent",self.date,infocmp_absent=True))),(1,0))
+
     def test_missing_scan_fails(self):
         with self.assertRaises(ValueError):
             evaluate({},self.e,"amd64","amd64",self.date)
