@@ -184,10 +184,11 @@ jobs:
           mkdir -p local-test
           docker image inspect -f '{{.Id}}' passbolt-aio:test > local-test/image-id.txt
           printf '%s\n' "$GITHUB_SHA" > local-test/source-commit.txt
-          docker save passbolt-aio:test | gzip -1 > local-test/passbolt-aio.tar.gz
-          cp trivy-report.json trivy-upstream.json tests/isolated-vm.sh local-test/
+          printf 'true\n' > local-test/release-eligible.txt
+          docker save "$(cat local-test/image-id.txt)" | gzip -1 > local-test/passbolt-aio.tar.gz
+          cp trivy-report.json trivy-upstream.json tests/isolated-vm.sh tests/unraid-native-test.sh local-test/
           cd local-test
-          sha256sum passbolt-aio.tar.gz image-id.txt source-commit.txt trivy-report.json trivy-upstream.json isolated-vm.sh > SHA256SUMS
+          sha256sum passbolt-aio.tar.gz image-id.txt source-commit.txt release-eligible.txt trivy-report.json trivy-upstream.json isolated-vm.sh unraid-native-test.sh > SHA256SUMS
       - name: Upload security-approved local test bundle
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.local_test && steps.security_decision.outputs.release_allowed == 'true' }}
         uses: actions/upload-artifact@v4
