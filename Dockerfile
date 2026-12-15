@@ -11,6 +11,11 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin
     && DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs -o Dpkg::Options::=--force-confold upgrade \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg age tini util-linux openssl \
     && . /etc/os-release && test "$VERSION_CODENAME" = trixie \
+    # Targeted Debian backports, never a distribution-wide testing/unstable upgrade.
+    && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/aio-backports.list \
+    && apt-get update -o APT::Update::Error-Mode=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl/trixie-backports libcurl4t64/trixie-backports \
+    && for package in curl libcurl4t64; do version=$(dpkg-query -W -f='${Version}' "$package") && dpkg --compare-versions "$version" ge '8.21.0' || exit 1; done \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl --fail --silent --show-error --location --proto '=https' --retry 3 https://supplychain.mariadb.com/mariadb-keyring-2019.gpg -o /tmp/mariadb-keyring.gpg \
     && keyhome=$(mktemp -d) \
