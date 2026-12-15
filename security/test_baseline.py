@@ -20,6 +20,24 @@ class BaselineTests(unittest.TestCase):
     def test_inherited_critical(self):
         self.assertEqual(self.counts([finding(severity="CRITICAL")],[finding(severity="CRITICAL")]),(0,0,1))
 
+    def test_exact_owner_acceptance(self):
+        from unittest.mock import patch
+        import datetime as dt
+        v = finding(version="2.12.7+dfsg+really2.9.14-2.1+deb13u3", severity="CRITICAL")
+        v["VulnerabilityID"] = "CVE-2026-6653"
+        with patch("baseline.dt.datetime") as clock:
+            clock.now.return_value = dt.datetime(2026, 12, 16, tzinfo=dt.timezone.utc)
+            self.assertEqual(self.counts([v], [dict(v)]), (0,1,0))
+            self.assertEqual(self.counts([v], []), (1,0,0))
+            fixed = dict(v, FixedVersion="2.13")
+            self.assertEqual(self.counts([fixed], [dict(v)]), (1,0,0))
+            other = dict(v, VulnerabilityID="CVE-other")
+            self.assertEqual(self.counts([other], [dict(other)]), (0,0,1))
+            changed = dict(v, InstalledVersion="2.13")
+            self.assertEqual(self.counts([changed], [dict(changed)]), (0,0,1))
+            clock.now.return_value = dt.datetime(2027, 1, 16, tzinfo=dt.timezone.utc)
+            self.assertEqual(self.counts([v], [dict(v)]), (0,0,1))
+
     def test_fixable(self):
         self.assertEqual(self.counts([finding(fix="1.3")],[finding()]),(1,0,0))
         self.assertEqual(self.counts([finding()],[finding(fix="1.3")]),(1,0,0))
