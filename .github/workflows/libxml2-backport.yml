@@ -109,7 +109,10 @@ jobs:
       - name: Test patched library in the AIO candidate
         run: |
           set -euo pipefail
-          docker build --pull --platform linux/amd64 --build-arg PASSBOLT_BASE=passbolt/passbolt:latest-ce -t passbolt-aio:unpatched .
+          base=passbolt/passbolt:latest-ce@sha256:9831ab62e03c1c5ce1450f7e3b7feb8d59f85965aea5fb82e32089534bf18ba3
+          docker pull --platform linux/amd64 "$base"
+          docker tag "$base" passbolt-aio:upstream
+          docker build --pull --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t passbolt-aio:unpatched .
           cat > backport-output/Dockerfile <<'EOF'
           FROM passbolt-aio:unpatched
           COPY libxml2-candidate.deb /tmp/libxml2-candidate.deb
@@ -117,6 +120,127 @@ jobs:
           EOF
           docker build --platform linux/amd64 -t passbolt-aio:patched backport-output
           bash tests/smoke.sh passbolt-aio:patched
+      - name: Scan exact official upstream
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: passbolt-aio:upstream
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: trivy-upstream.json
+          scanners: vuln
+      - name: Scan patched candidate
+        env:
+          TRIVY_SKIP_DB_UPDATE: 'true'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: passbolt-aio:patched
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: trivy-report.json
+          scanners: vuln
+      - name: Compare full scans and decide offline experiment eligibility
+        id: isolation_decision
+        run: |
+          set -euo pipefail
+          arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:patched)
+          # The slim MariaDB server may no longer require gawk. Missing proof cannot grant its exception.
+          gawk_arch=$(docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\t\${Architecture}\n")
+            awk -F "\t" '"'"'$1 ~ /^gawk(:[^:]+)?$/ && $2 == "installed" {print $3}'"'"' <<<"$packages"
+          ')
+          proof=()
+          # Each check runs against the candidate image; missing evidence is never accepted.
+          # Inspect package metadata AND executable/module paths, not just scanner results.
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^tpm2daemon(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
+            matches=$(find / -xdev -iname "*tpm2daemon*" -print)
+            test -z "$matches"
+          '; then
+            proof+=(--tpm2daemon-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^systemd-homed(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
+            matches=$(find / -xdev \( -name systemd-homed -o -name systemd-homework -o -name pam_systemd_home.so -o -name homectl \) -print)
+            test -z "$matches"
+          '; then
+            proof+=(--homed-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^python3-libxml2(-dbg)?(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
+            matches=$(find / -xdev \( -iname "libxml2mod*" -o -iname "libxml2.py*" \) -print)
+            test -z "$matches"
+          '; then
+            proof+=(--libxml2-python-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            expected=8.23.0-2~bpo13+1
+            test "$(dpkg-query -W -f="\${Version}" curl)" = "$expected"
+            test "$(dpkg-query -W -f="\${Version}" libcurl4t64)" = "$expected"
+            verification=$(dpkg -V curl libcurl4t64)
+            test -z "$verification"
+            curl --version | head -1 | grep -Eq "^curl 8[.]23[.]0 .*libcurl/8[.]23[.]0([[:space:]]|$)"
+          '; then
+            proof+=(--curl-fixed-backport)
+          fi
+          # The removed modules are checked on the actual built candidate, not inferred from source.
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            matches=$(find / -xdev \( -path "*/Archive/Tar.pm" -o -path "*/Archive/Tar" -o -name ptar -o -name ptardiff -o -name ptargrep \) -print)
+            test -z "$matches"
+            perl -e '"'"'for my $p (@INC) { die "Archive::Tar remains installed\n" if -e "$p/Archive/Tar.pm" || -d "$p/Archive/Tar"; }'"'"'
+          '; then
+            proof+=(--archive-tar-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            matches=$(find / -xdev -name infocmp -print)
+            test -z "$matches"
+            ! command -v infocmp
+          '; then
+            proof+=(--infocmp-absent)
+          fi
+          python3 security/security_gate.py trivy-report.json --baseline trivy-upstream.json --decision-output "$GITHUB_OUTPUT" --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prepare offline VM-only test bundle
+        if: ${{ steps.isolation_decision.outputs.isolated_allowed == 'true' }}
+        run: |
+          set -euo pipefail
+          expected='2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1'
+          docker run --rm --network none --entrypoint /bin/bash passbolt-aio:patched -ec '
+            test "$(dpkg-query -W -f="\${Version}" libxml2)" = "$1"
+            verification=$(dpkg -V libxml2)
+            test -z "$verification"
+          ' -- "$expected"
+          mkdir -p vm-test-bundle
+          printf '%s\n' 'EXPERIMENTAL: OFFLINE DISPOSABLE VM ONLY. NOT SECURITY-APPROVED FOR NATIVE UNRAID OR PRODUCTION. Never store real credentials.' > vm-test-bundle/ISOLATED-VM-ONLY.txt
+          docker image inspect -f '{{.Id}}' passbolt-aio:patched > vm-test-bundle/image-id.txt
+          printf '%s\n' "$GITHUB_SHA" > vm-test-bundle/source-commit.txt
+          docker save "$(cat vm-test-bundle/image-id.txt)" | gzip -1 > vm-test-bundle/passbolt-aio.tar.gz
+          cp trivy-report.json trivy-upstream.json tests/isolated-vm.sh backport-output/provenance.txt backport-output/CVE-2026-6653.patch vm-test-bundle/
+          cd vm-test-bundle
+          sha256sum ./* > /tmp/vm-test-sha256sums
+          mv /tmp/vm-test-sha256sums SHA256SUMS
+      - name: Upload offline VM-only bundle (not a release)
+        if: ${{ steps.isolation_decision.outputs.isolated_allowed == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: passbolt-aio-isolated-vm-only
+          path: vm-test-bundle/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retain both security reports
+        if: ${{ always() && hashFiles('trivy-report.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-security-reports
+          path: |
+            trivy-upstream.json
+            trivy-report.json
+          retention-days: 7
       - name: Retain source evidence and candidate package for review only
         if: always()
         uses: actions/upload-artifact@v4
