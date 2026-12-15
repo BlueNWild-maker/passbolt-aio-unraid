@@ -213,7 +213,8 @@ jobs:
           # Verify the exact package version and compare the installed payload
           # byte-for-byte against the package built earlier in this same job.
           # Minimal base images may intentionally omit documentation; no runtime
-          # file, symlink or modified documentation may be waived.
+          # file, symlink or modified documentation may be waived. The exact
+          # omitted lintian override is a Debian packaging diagnostic, not executable code.
           docker run --rm --network none \
             --mount "type=bind,src=$GITHUB_WORKSPACE/backport-output/libxml2-candidate.deb,dst=/tmp/verified-libxml2.deb,readonly" \
             --entrypoint /bin/bash passbolt-aio:patched -euc '
@@ -232,7 +233,8 @@ jobs:
                 target="${f#"$payload"}"
                 if [[ ! -e "$target" && ! -L "$target" ]]; then
                   case "$target" in
-                    /usr/share/doc/libxml2/*) printf "Omitted documentation: %s\n" "$target"; continue ;;
+                    /usr/share/doc/libxml2/README.Debian|/usr/share/doc/libxml2/README.md|/usr/share/doc/libxml2/changelog.Debian.gz|/usr/share/doc/libxml2/changelog.gz|/usr/share/lintian/overrides/libxml2)
+                      printf "Omitted non-runtime package metadata: %s\n" "$target"; continue ;;
                     *) printf "Missing payload: %s\n" "$target" >&2; exit 1 ;;
                   esac
                 fi
