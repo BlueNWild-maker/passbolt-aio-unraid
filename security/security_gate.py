@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_absent=False, homed_absent=False, libxml2_python_absent=False, curl_fixed_backport=False):
+def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_absent=False, homed_absent=False, libxml2_python_absent=False, curl_fixed_backport=False, archive_tar_absent=False, infocmp_absent=False):
     if not isinstance(report, dict) or report.get("SchemaVersion") != 2:
         raise ValueError("Unexpected Trivy report schema")
     if report.get("ArtifactType") != "container_image":
@@ -48,6 +48,12 @@ def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_abse
                         or (e.get("condition") == "curl-fixed-backport" and curl_fixed_backport is True
                             and v["VulnerabilityID"] in {"CVE-2026-12064", "CVE-2026-8458"}
                             and v["PkgName"] in {"curl", "libcurl4t64"})
+                        or (e.get("condition") == "archive-tar-absent" and archive_tar_absent is True
+                            and v["VulnerabilityID"] == "CVE-2026-9538"
+                            and v["PkgName"] in {"libperl5.40", "perl", "perl-modules-5.40", "perl-base"})
+                        or (e.get("condition") == "infocmp-absent" and infocmp_absent is True
+                            and v["VulnerabilityID"] == "CVE-2025-69720"
+                            and v["PkgName"] in {"libncurses6", "libncursesw6", "libtinfo6", "ncurses-base", "ncurses-bin"})
                     )
                     and v["VulnerabilityID"] == e["cve"]
                     and v["InstalledVersion"] == e["installed_version"]
@@ -73,6 +79,8 @@ def main():
     p.add_argument("--homed-absent", action="store_true")
     p.add_argument("--libxml2-python-absent", action="store_true")
     p.add_argument("--curl-fixed-backport", action="store_true")
+    p.add_argument("--archive-tar-absent", action="store_true")
+    p.add_argument("--infocmp-absent", action="store_true")
     p.add_argument("--baseline", type=Path, help="Report of exact upstream image used for the build")
     p.add_argument("--decision-output", type=Path, help="Write release decision for CI; scanner/policy errors still fail CI")
     args = p.parse_args()
@@ -85,6 +93,7 @@ def main():
         args.architecture, args.gawk_architecture,
         dt.datetime.now(dt.timezone.utc).date(), args.tpm2daemon_absent,
         args.homed_absent, args.libxml2_python_absent, args.curl_fixed_backport,
+        args.archive_tar_absent, args.infocmp_absent,
     )
     if args.baseline:
         from baseline import compare
