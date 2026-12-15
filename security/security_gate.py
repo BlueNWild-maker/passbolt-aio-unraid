@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_absent=False):
+def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_absent=False, homed_absent=False, libxml2_python_absent=False):
     if not isinstance(report, dict) or report.get("SchemaVersion") != 2:
         raise ValueError("Unexpected Trivy report schema")
     if report.get("ArtifactType") != "container_image":
@@ -40,6 +40,11 @@ def evaluate(report, exceptions, architecture, gawk_arch, today, tpm2daemon_abse
                         or (e.get("condition") == "tpm2daemon-absent" and tpm2daemon_absent is True
                             and v["VulnerabilityID"] == "CVE-2026-24882"
                             and v["PkgName"] in {"dirmngr", "gnupg", "gnupg-l10n", "gnupg-utils", "gpg", "gpg-agent", "gpg-wks-client", "gpgconf", "gpgsm", "gpgv"})
+                        or (e.get("condition") == "homed-absent" and homed_absent is True
+                            and v["VulnerabilityID"] == "CVE-2026-16742"
+                            and v["PkgName"] in {"libsystemd-shared", "libsystemd0", "libudev1", "systemd"})
+                        or (e.get("condition") == "libxml2-python-absent" and libxml2_python_absent is True
+                            and v["VulnerabilityID"] == "CVE-2026-74860" and v["PkgName"] == "libxml2")
                     )
                     and v["VulnerabilityID"] == e["cve"]
                     and v["InstalledVersion"] == e["installed_version"]
@@ -62,12 +67,15 @@ def main():
     p.add_argument("--architecture", required=True)
     p.add_argument("--gawk-architecture", required=True)
     p.add_argument("--tpm2daemon-absent", action="store_true", help="CI verified no TPM daemon executable or installed package")
+    p.add_argument("--homed-absent", action="store_true")
+    p.add_argument("--libxml2-python-absent", action="store_true")
     args = p.parse_args()
     blocked, accepted = evaluate(
         json.loads(args.report.read_text()),
         json.loads(args.exceptions.read_text()),
         args.architecture, args.gawk_architecture,
         dt.datetime.now(dt.timezone.utc).date(), args.tpm2daemon_absent,
+        args.homed_absent, args.libxml2_python_absent,
     )
     print("## Release security gate")
     print(f"Blocking findings: {len(blocked)}; reviewed non-applicable findings: {len(accepted)}.")
