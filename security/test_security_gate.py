@@ -61,6 +61,13 @@ class GateTests(unittest.TestCase):
         self.v["VulnerabilityID"]="CVE-2026-6653"
         self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,libxml2_python_absent=True))),(1,0))
 
+    def test_curl_fixed_backport_requires_proof(self):
+        self.v.update(VulnerabilityID="CVE-2026-12064", PkgName="curl", InstalledVersion="8.23.0-2~bpo13+1", Severity="HIGH")
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date))),(1,0))
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,curl_fixed_backport=True))),(0,1))
+        self.v["InstalledVersion"]="8.14.1-2+deb13u7"
+        self.assertEqual(tuple(map(len,evaluate(self.r,self.e,"amd64","amd64",self.date,curl_fixed_backport=True))),(1,0))
+
     def test_missing_scan_fails(self):
         with self.assertRaises(ValueError):
             evaluate({},self.e,"amd64","amd64",self.date)
