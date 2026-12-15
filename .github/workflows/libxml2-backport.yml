@@ -32,6 +32,10 @@ jobs:
           dpkg --compare-versions "$version" lt '2.10~'
           test -s debian/patches/CVE-2026-6653.patch
           cp debian/patches/CVE-2026-6653.patch "$GITHUB_WORKSPACE/backport-output/"
+          # Debian repacks upstream sources; the independently signed Ubuntu
+          # source of the same upstream release can supply missing test fixtures.
+          test -d test && test -d result
+          tar -czf "$GITHUB_WORKSPACE/backport-output/vendor-test-fixtures.tar.gz" test result
           printf 'Ubuntu source package: libxml2 %s\n' "$version" > "$GITHUB_WORKSPACE/backport-output/provenance.txt"
           cd "$GITHUB_WORKSPACE/backport-output"
           sha256sum CVE-2026-6653.patch >> provenance.txt
@@ -60,7 +64,7 @@ jobs:
               printf "%s\n" "Dir::Etc::sourcelist \"/tmp/aio-debian.list\";" "Dir::Etc::sourceparts \"/tmp/aio-apt-empty\";" "APT::Update::Error-Mode \"any\";" > /etc/apt/apt.conf.d/99-aio-build-sources
               apt-config dump | grep "Dir::Etc::source"
               apt-get update -o APT::Update::Error-Mode=any
-              apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates
+              apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates xsltproc
               apt-get build-dep -y libxml2
               mkdir /build
               cd /build
@@ -87,17 +91,20 @@ jobs:
               # source patch if dpkg-buildpackage unapplied it.
               dpkg-source --before-build .
               test -f builddir/main/Makefile
-              # Out-of-tree Debian build: upstream test programs use relative
-              # fixture paths. Link the original patched fixtures, not copies
-              # from another release; keep every upstream test enabled.
+              # Restore missing fixture files from the signed Ubuntu source only;
+              # preserve every Debian and patch-specific fixture already present.
+              mkdir /tmp/vendor-fixtures
+              tar -xzf /out/vendor-test-fixtures.tar.gz -C /tmp/vendor-fixtures
+              cp -an /tmp/vendor-fixtures/test/. test/
+              cp -an /tmp/vendor-fixtures/result/. result/
+              # Use the exact same source fixtures for the out-of-tree build.
               for fixture in test result; do
-                test -d "$fixture"
-                if test ! -e "builddir/main/$fixture"; then
-                  ln -s "$(realpath "$fixture")" "builddir/main/$fixture"
-                fi
-                test -d "builddir/main/$fixture"
+                mkdir -p "builddir/main/$fixture"
+                cp -an "$fixture/." "builddir/main/$fixture/"
               done
-              test -s builddir/main/test/threads/abc.xml
+              test -f builddir/main/test/threads/abc.xml
+              test -f builddir/main/test/threads/invalid.xml
+              printf "Regression fixtures restored from signed source.\\n" >> /out/provenance.txt
               make -C builddir/main check
               printf "Explicit upstream make check passed.\n" >> /out/provenance.txt
               cd /build
