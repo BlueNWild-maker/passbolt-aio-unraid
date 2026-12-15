@@ -42,10 +42,23 @@ jobs:
             -v "$GITHUB_WORKSPACE/backport-output:/out" \
             debian:trixie-slim bash -euc '
               export DEBIAN_FRONTEND=noninteractive
-              # Reuse the image's existing signed Debian sources, including its keyring path.
-              test -s /etc/apt/sources.list.d/debian.sources
-              sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
-              grep -q "^Types: deb deb-src$" /etc/apt/sources.list.d/debian.sources
+              # Use an isolated APT source file; the base image may use .list or .sources.
+              # Both binary and source entries use the SAME shipped Debian trust anchor.
+              keyring=
+              for k in /usr/share/keyrings/debian-archive-keyring.pgp /usr/share/keyrings/debian-archive-keyring.gpg; do
+                if test -s "$k"; then keyring=$k; break; fi
+              done
+              test -n "$keyring"
+              mkdir -p /tmp/aio-apt-empty
+              printf "%s\n" \
+                "deb [signed-by=$keyring] http://deb.debian.org/debian trixie main" \
+                "deb-src [signed-by=$keyring] http://deb.debian.org/debian trixie main" \
+                "deb [signed-by=$keyring] http://deb.debian.org/debian-security trixie-security main" \
+                "deb-src [signed-by=$keyring] http://deb.debian.org/debian-security trixie-security main" \
+                "deb [signed-by=$keyring] http://deb.debian.org/debian trixie-updates main" \
+                "deb-src [signed-by=$keyring] http://deb.debian.org/debian trixie-updates main" > /tmp/aio-debian.list
+              printf "%s\n" "Dir::Etc::sourcelist \"/tmp/aio-debian.list\";" "Dir::Etc::sourceparts \"/tmp/aio-apt-empty\";" "APT::Update::Error-Mode \"any\";" > /etc/apt/apt.conf.d/99-aio-build-sources
+              apt-config dump | grep "Dir::Etc::source"
               apt-get update -o APT::Update::Error-Mode=any
               apt-get install -y --no-install-recommends build-essential dpkg-dev fakeroot patch binutils ca-certificates
               apt-get build-dep -y libxml2
