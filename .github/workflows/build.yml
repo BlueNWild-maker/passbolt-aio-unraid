@@ -99,15 +99,31 @@ jobs:
           arch=$(docker image inspect -f '{{.Architecture}}' passbolt-aio:test)
           gawk_arch=$(docker run --rm --entrypoint dpkg-query passbolt-aio:test -W -f='${Architecture}' gawk)
           proof=()
-          # Check the final image, not just Trivy's source-package association.
-          # A failed check is not proof of absence.
-          if docker run --rm --entrypoint /bin/bash passbolt-aio:test -ec '
-            status=$(dpkg-query -W -f="\${db:Status-Status}" tpm2daemon 2>/dev/null || :)
-            test "$status" != installed
+          # Each check runs against the candidate image; missing evidence is never accepted.
+          # Inspect package metadata AND executable/module paths, not just scanner results.
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^tpm2daemon(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
             matches=$(find / -xdev -iname "*tpm2daemon*" -print)
             test -z "$matches"
           '; then
             proof+=(--tpm2daemon-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^systemd-homed(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
+            matches=$(find / -xdev \( -name systemd-homed -o -name systemd-homework -o -name pam_systemd_home.so -o -name homectl \) -print)
+            test -z "$matches"
+          '; then
+            proof+=(--homed-absent)
+          fi
+          if docker run --rm --network none --entrypoint /bin/bash passbolt-aio:test -ec '
+            packages=$(dpkg-query -W -f="\${binary:Package}\t\${db:Status-Status}\n")
+            if grep -Eq "^python3-libxml2(-dbg)?(:[^[:space:]]+)?[[:space:]]" <<<"$packages"; then exit 1; fi
+            matches=$(find / -xdev \( -iname "libxml2mod*" -o -iname "libxml2.py*" \) -print)
+            test -z "$matches"
+          '; then
+            proof+=(--libxml2-python-absent)
           fi
           python3 security/security_gate.py trivy-report.json --exceptions security/exceptions.json --architecture "$arch" --gawk-architecture "$gawk_arch" "${proof[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save tested image
