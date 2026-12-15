@@ -1,0 +1,13 @@
+[
+  {
+    "cve": "CVE-2026-40469",
+    "package": "gawk",
+    "installed_version": "1:5.2.1-2+b1",
+    "debian_major": "13",
+    "architecture": "amd64",
+    "reviewed": "2026-12-15",
+    "expires": "2027-01-15",
+    "reason": "The Debian tracker explicitly describes the vulnerability as affecting 32-bit builds only; both the container and the installed gawk package must be amd64. This is not an acceptance of exploitable risk.",
+    "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-40469"
+  }
+]
