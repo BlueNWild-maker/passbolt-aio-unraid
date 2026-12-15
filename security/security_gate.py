@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Fail-closed release gate; never hide findings in the original scanner report."""
+import argparse
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+def evaluate(report, exceptions, architecture, gawk_arch, today):
+    if not isinstance(report, dict) or report.get("SchemaVersion") != 2:
+        raise ValueError("Unexpected Trivy report schema")
+    if report.get("ArtifactType") != "container_image":
+        raise ValueError("Expected a container image report")
+    os_info = report.get("Metadata", {}).get("OS", {})
+    results = report.get("Results")
+    if not isinstance(results, list) or not any(
+        r.get("Class") == "os-pkgs" and r.get("Type") == "debian" for r in results
+    ):
+        raise ValueError("Missing Debian OS package scan")
+    if not isinstance(exceptions, list):
+        raise ValueError("Expected an exception list")
+    blocked, accepted = [], []
+    for r in results:
+        for v in r.get("Vulnerabilities") or []:
+            if v.get("Severity") not in {"HIGH", "CRITICAL"}:
+                continue
+            if not all(v.get(k) for k in ("VulnerabilityID", "PkgName", "InstalledVersion")):
+                raise ValueError("Incomplete vulnerability entry")
+            matches = []
+            for e in exceptions:
+                if (
+                    r.get("Class") == "os-pkgs" and r.get("Type") == "debian"
+                    and os_info.get("Family") == "debian"
+                    and str(os_info.get("Name", "")).split(".")[0] == e["debian_major"]
+                    and architecture == gawk_arch == e["architecture"] == "amd64"
+                    and v["PkgName"] == e["package"] == "gawk"
+                    and v["VulnerabilityID"] == e["cve"]
+                    and v["InstalledVersion"] == e["installed_version"]
+                    and not v.get("FixedVersion")
+                    and dt.date.fromisoformat(e["reviewed"]) <= today <= dt.date.fromisoformat(e["expires"])
+                    and e.get("evidence", "").startswith("https://")
+                    and e.get("reason")
+                ):
+                    matches.append(e)
+            if len(matches) == 1:
+                accepted.append((v, matches[0]))
+            else:
+                blocked.append(v)
+    return blocked, accepted
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("report", type=Path)
+    p.add_argument("--exceptions", type=Path, required=True)
+    p.add_argument("--architecture", required=True)
+    p.add_argument("--gawk-architecture", required=True)
+    args = p.parse_args()
+    blocked, accepted = evaluate(
+        json.loads(args.report.read_text()),
+        json.loads(args.exceptions.read_text()),
+        args.architecture, args.gawk_architecture,
+        dt.datetime.now(dt.timezone.utc).date(),
+    )
+    print("## Release security gate")
+    print(f"Blocking findings: {len(blocked)}; reviewed non-applicable findings: {len(accepted)}.")
+    for v, e in accepted:
+        print(f"- Non-applicable: {v['PkgName']} {v['VulnerabilityID']} ({e['reason']}; expires {e['expires']}; evidence: {e['evidence']})")
+    for v in blocked:
+        print(f"- BLOCK: {v['Severity']} {v['PkgName']} {v['VulnerabilityID']} (installed: {v['InstalledVersion']}; fix: {v.get('FixedVersion') or 'not listed'})")
+    return 1 if blocked else 0
+
+if __name__ == "__main__":
+    sys.exit(main())
