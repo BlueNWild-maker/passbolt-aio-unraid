@@ -4,6 +4,11 @@ set -euo pipefail
 version='2.12.7+dfsg+really2.9.14-2.1+deb13u3'
 commit=463bbeeca1805b5c4828f50d0fefc4eebaf620df
 export DEBIAN_FRONTEND=noninteractive
+# Bootstrap the CA bundle using the base image's existing signed Debian APT indexes.
+# APT verifies Debian archive signatures and package hashes; never disable TLS checks.
+apt-get update -o APT::Update::Error-Mode=any
+apt-get install -y --no-install-recommends ca-certificates
+update-ca-certificates
 printf '%s\n' 'deb-src https://deb.debian.org/debian trixie main' 'deb-src https://deb.debian.org/debian-security trixie-security main' 'deb-src https://deb.debian.org/debian trixie-updates main' > /etc/apt/sources.list.d/aio-source.list
 apt-get update -o APT::Update::Error-Mode=any
 apt-get install -y --no-install-recommends build-essential devscripts quilt ca-certificates curl binutils
