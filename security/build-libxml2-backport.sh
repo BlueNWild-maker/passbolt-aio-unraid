@@ -31,9 +31,13 @@ cp /evidence/ubuntu-backport.patch debian/patches/aio-cve-2026-6653.patch
 printf '%s\n' aio-cve-2026-6653.patch >> debian/patches/series
 QUILT_PATCHES=debian/patches quilt push -a
 DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio1" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'
-dpkg-buildpackage -us -uc -b
-# Preserve the complete modified source package for review and redistribution.
-dpkg-source -b .
+## Build source first, before compilation generates binary files in the tree.
+# Full dpkg-buildpackage produces matching source and binary artifacts.
+dpkg-buildpackage -us -uc
 cd /work
-cp ./*.deb ./*.dsc ./*.tar.* /evidence/
-sha256sum /evidence/*.deb /evidence/upstream.patch > /evidence/SHA256SUMS
+candidate="libxml2_${version}+aio1.dsc"
+test -s "$candidate"
+dpkg-source -x "$candidate" /work/source-verification
+cmp /work/source-verification/debian/patches/aio-cve-2026-6653.patch /evidence/ubuntu-backport.patch
+cp ./*.deb "$candidate" ./*.tar.* ./*.buildinfo ./*.changes /evidence/
+(cd /evidence && sha256sum ./*.deb ./*.dsc ./*.tar.* ./*.buildinfo ./*.changes ./upstream.patch ./ubuntu-backport.patch > SHA256SUMS)
