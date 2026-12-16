@@ -1,47 +1,84 @@
 # Passbolt CE AIO für Unraid
 
-Inoffizielles Passbolt CE mit integrierter MariaDB. Kein separater Datenbankcontainer erforderlich.
+Inoffizielles Passbolt CE mit integrierter MariaDB, automatischen verschlüsselten Backups und nativem Unraid-Docker-Template. Kein separater Datenbankcontainer oder Docker Compose erforderlich. AMD64 (x86-64).
 
-Image: `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`.
+**Image:** `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+
+[English](README.md) · [Sicherheit](SECURITY.md) · [Lizenzen und Quellen](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
 ## Installation
 
-~~~sh
-mkdir -p /boot/config/plugins/dockerMan/templates-user
-curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
-~~~
-
-Unraid: Docker → Add Container → Passbolt-AIO. HTTPS-Adresse, vertrauenswürdiges Zertifikat samt Schlüssel, öffentlichen age-Empfänger und persistente Pfade konfigurieren. Standardport 8445. Ab veröffentlichter Version 1.1.1 ist öffentlicher HTTPS-Betrieb zulässig; VPN ist optional. [Sicherheitshinweise](SECURITY.md) zu verbleibenden Risiken beachten. Nur vertrauenswürdiges HTTPS freigeben, Backend isolieren. Für frühere Versionen gelten die bisherigen Hinweise. CA-Listung geplant; bis zur Freigabe manuelle Installation.
-
-Admin-E-Mail im Template eintragen. Registrierungslink abrufen:
-
-~~~sh
-docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
-~~~
-
-Recovery Kit separat sichern, Einladungsdatei entfernen und SMTP konfigurieren. Geheimnisse im Template werden auf dem Bootmedium gespeichert.
-
-## Betrieb
-
-Alle drei persistenten Mounts beibehalten. Verschlüsselte Backups täglich und vor Neustarts; age-Privatschlüssel extern verwahren, Archive extern kopieren. Manuell: `docker exec Passbolt-AIO passbolt-backup`. Updates über die Docker-GUI nach Prüfung der [Sicherheitshinweise](SECURITY.md). [Restore-Anleitung](README.md#backup-and-updates) beachten.
-
-MIT-Wrapper; Passbolt AGPL-3.0. [Lizenzhinweise](NOTICE).
-
-## Reverse Proxy (1.1.1)
-
-Erst nach Veröffentlichung von 1.1.1 verwenden. `AIO_TRANSPORT=proxy`, `AIO_TRUSTED_PROXY_IP` auf die feste IPv4-Adresse des Nginx Proxy Managers setzen. Beide Container in ein dediziertes Docker-Netz aufnehmen. Keine Host-Portfreigabe für Passbolt; im NPM HTTP zum Container auf Port 8080 konfigurieren, öffentliches HTTPS mit gültigem Zertifikat erzwingen. Keine TLS-Dateien an Passbolt mounten. HTTPS-URL und age-Empfänger bleiben Pflicht. Standardmodus `direct` bleibt unverändert. Kein unverschlüsseltes Backend über fremde Hosts oder ungeschützte Netze.
-
-## Quellarchiv (1.1.1)
-
-Der öffentliche Registry-Tag `1.1.1-source` enthält archivierte Upstream- und Wrapper-Quellen sowie die Prüfberichte. Das Archiv-Image nicht starten. Nach Veröffentlichung abrufen mit:
+Die Freigabe für Community Applications steht noch aus. Bis dahin das Template über das Unraid-Terminal installieren:
 
 ```sh
-docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
-cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source /not-executed)
-docker cp "$cid:/corresponding-source.tar" .
-docker cp "$cid:/release-evidence.tar.gz" .
-docker cp "$cid:/SHA256SUMS" .
-docker rm "$cid"
+mkdir -p /boot/config/plugins/dockerMan/templates-user
+curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ```
 
-Der Prüfbericht dokumentiert das fehlende Passbolt-APT-Quellpaket und die separat archivierten passenden Git-Quellen. Eine unabhängige rechtliche Zertifizierung liegt nicht vor. Siehe [NOTICE](NOTICE).
+Unter **Docker → Add Container → Passbolt-AIO** die endgültige HTTPS-Adresse (ohne abschließenden Schrägstrich), persistenten Pfade, Admin-E-Mail und den öffentlichen age-Schlüssel eintragen. Einen der folgenden Betriebsmodi wählen. MariaDB und die Unraid-Verwaltungsoberfläche nicht öffentlich freigeben. Öffentlicher HTTPS-Betrieb wird ab 1.1.1 unterstützt; VPN ist optional. Vor der Installation die Verfügbarkeit der gewünschten Image-Version prüfen.
+
+### Verschlüsselte Backups
+
+Auf einem separaten, vertrauenswürdigen Rechner mit installiertem [age](https://github.com/FiloSottile/age) ein Schlüsselpaar erzeugen:
+
+```sh
+age-keygen -o passbolt-backup.key
+age-keygen -y passbolt-backup.key
+```
+
+Nur den öffentlichen Schlüssel, beginnend mit `age1`, unter **Backup age Recipient** eintragen. Privatschlüssel sicher außerhalb des Servers aufbewahren und separat sichern. Verschlüsselte Backups aktiviert lassen.
+
+### HTTPS – Direktbetrieb (Standard)
+
+- `AIO_TRANSPORT=direct` verwenden.
+- Vertrauenswürdige Zertifikatskette und passenden privaten TLS-Schlüssel über die Template-Felder schreibgeschützt einbinden.
+- Host-Port 8445 auf Container-Port 443 abbilden oder einen anderen freien Host-Port wählen.
+- Exakt die von außen verwendete HTTPS-Adresse einschließlich eines abweichenden Ports konfigurieren. DNS, Zertifikatserneuerung und erforderliche Portweiterleitung sicherstellen.
+
+### HTTPS – Reverse Proxy
+
+- `AIO_TRANSPORT=proxy` setzen und unter `AIO_TRUSTED_PROXY_IP` die feste IPv4-Adresse des Reverse Proxys im dedizierten Docker-Netz eintragen.
+- Beide Container in dieses Netzwerk aufnehmen. Host-Port- und TLS-Datei-Mappings von Passbolt entfernen.
+- Im Reverse Proxy (z. B. Nginx Proxy Manager) HTTP zum Passbolt-Containernamen bzw. dessen IP auf Port 8080 konfigurieren. Dort vertrauenswürdiges HTTPS erzwingen und die endgültige HTTPS-Adresse in Passbolt hinterlegen.
+- Den internen HTTP-Port nicht öffentlich freigeben und nicht über ungeschützte Netze oder fremde Hosts verwenden. Nur die konfigurierte Proxy-IP ist zugelassen.
+
+### Erstanmeldung
+
+Container starten und den privaten Registrierungslink abrufen:
+
+```sh
+docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
+docker exec -it Passbolt-AIO passbolt-cli healthcheck
+```
+
+Registrierung abschließen, persönliches Recovery Kit separat sichern, Einladungsdatei anschließend entfernen und SMTP in Passbolt konfigurieren. Geheimnisse im Unraid-Template werden auf dem Bootmedium gespeichert.
+
+## Backups und Updates
+
+Alle drei persistenten Mounts schützen und bei Updates beibehalten: `/config`, `/etc/passbolt/gpg`, `/etc/passbolt/jwt`. Standard-Appdata: `/mnt/user/appdata/passbolt-aio`.
+
+Backups werden mit dem age-Empfänger verschlüsselt, standardmäßig täglich und vor dem Start mit einer vorhandenen Datenbank erstellt. Archive aus `/config/backups` extern sichern. Tägliche Archive werden standardmäßig 30 Tage aufbewahrt; manuelle und Vorstart-Archive separat kontrollieren. Manuelles Backup:
+
+```sh
+docker exec Passbolt-AIO passbolt-backup
+```
+
+Updates über die Unraid-Docker-GUI nach Prüfung der [Sicherheitshinweise](SECURITY.md) installieren. Vorher sichern; eine bereits migrierte Datenbank niemals direkt auf eine ältere Version zurücksetzen.
+
+## Wiederherstellung
+
+Alten Container stoppen und dessen Appdata unverändert sichern. Ein neues, leeres Appdata-Verzeichnis, ein kompatibles Image (vorzugsweise den ursprünglichen Digest), die ursprüngliche URL und vertrauenswürdiges HTTPS verwenden.
+
+Ein bekanntes, vertrauenswürdiges Backup auf einem sicheren Rechner als root in ein privates Verzeichnis entschlüsseln (keine fremden Archive entpacken):
+
+```sh
+umask 077
+mkdir -p /private/extract
+age -d -i /secure/offline/passbolt-backup.key archive.tar.gz.age | tar -xz -C /private/extract
+```
+
+`gpg/` und `jwt/` in das neue Appdata-Verzeichnis kopieren, `database.sql` dort als `restore.sql` ablegen. Alle drei Mounts auf die neuen Pfade umstellen und den Container starten. Der Import ist nur in eine leere Datenbank möglich. Externe Einstellungen bei Bedarf erneut konfigurieren. Healthcheck, Anmeldung und wiederhergestellte Einträge prüfen; danach `restore.sql.imported` und entschlüsselte temporäre Dateien sicher entfernen. Persönliche Recovery Kits und Unraid-Template separat sichern. Wiederherstellung testen, bevor man sich auf Backups verlässt.
+
+## Quellen und Lizenz
+
+MIT-Wrapper; Passbolt AGPL-3.0 und weitere Komponentenlizenzen. Kein offizielles Produkt von Passbolt SA. [Quellenarchiv und Lizenzhinweise](NOTICE).

@@ -1,12 +1,38 @@
+PASSBOLT CE AIO FOR UNRAID — LICENSE AND SOURCE INFORMATION
+
 This independent wrapper is not affiliated with or endorsed by Passbolt SA.
 The MIT license covers only this repository's original packaging files.
-Passbolt CE and upstream packaging retain their upstream AGPL-3.0 licensing:
-https://github.com/passbolt/passbolt_api
-https://github.com/passbolt/passbolt_docker
-https://www.gnu.org/licenses/agpl-3.0.html
-MariaDB and other Debian packages retain their own licenses.
-Before publicly distributing images, verify the exact corresponding source,
-license notices and redistribution obligations for every shipped component.
-Do not imply official support or endorsement. The icon is original packaging art.
+Passbolt CE retains its upstream AGPL-3.0 licensing; MariaDB, Debian packages
+and bundled dependencies retain their respective licenses and notices.
+The icon is original packaging art.
 
-For 1.1.1, the public companion registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source distributes the archived source evidence alongside the binary; retrieval instructions are in README.md. The audit documents the missing upstream APT source index and separately archived Git sources. This is not an independent legal certification. Report any source omissions to the maintainer.
+Upstream:
+https://github.com/passbolt/passbolt_api
+https://github.com/passbolt/passbolt_packaging
+https://github.com/passbolt/passbolt_docker
+https://github.com/passbolt/passbolt_styleguide
+https://www.gnu.org/licenses/agpl-3.0.html
+
+VERSION 1.1.1 — SOURCE ARCHIVE
+
+The dedicated registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
+is intended to distribute archived upstream and exact tested wrapper sources,
+package/license inventories and release evidence alongside the binary.
+It is an archive image, not a runnable application.
+
+After publication, retrieve and verify the archive with Docker:
+
+  docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
+  cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source /not-executed)
+  mkdir -p passbolt-1.1.1-source
+  for f in corresponding-source.tar release-evidence.tar.gz candidate-commit.txt candidate-image-id.txt candidate-manifest.txt README.txt SHA256SUMS; do
+    docker cp "$cid:/$f" "passbolt-1.1.1-source/$f"
+  done
+  docker rm "$cid"
+  (cd passbolt-1.1.1-source && sha256sum -c SHA256SUMS)
+
+The review documents the missing upstream Passbolt APT source index and
+the separately archived matching Git sources and dependency evidence.
+No independent legal certification is asserted. See security/release-1.1.1.md.
+Report source omissions to the maintainer. Preserve applicable source,
+license notices and redistribution obligations for future releases.
