@@ -1,0 +1,87 @@
+name: Archive sources for reviewed 1.1.1 candidate
+on:
+  push:
+    branches: [release/source-audit-1.1.1]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: passbolt-aio-source-audit
+  cancel-in-progress: false
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact package inventory from successful stable candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: source-license-audit
+          run-id: 49869533379
+          github-token: ${{ github.token }}
+          path: audit
+      - name: Download and verify package source archives against authenticated APT hashes
+        run: |
+          set -euo pipefail
+          test "$(cat audit/wrapper-commit.txt)" = "69f01d53b9948ccdad7efa845602a9188717e318"
+          test "$(cat audit/upstream-image.txt audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat audit/manifest.sha256)"
+          mkdir -p sources
+          python3 - <<'PY'
+          import concurrent.futures, hashlib, pathlib, shlex, urllib.parse, urllib.request, json
+          root = pathlib.Path("sources")
+          tasks = {}
+          for line in pathlib.Path("audit/source-uris.txt").read_text().splitlines():
+              if not line.startswith("'"):
+                  continue
+              url, name, size, digest = shlex.split(line)
+              algo, expected = digest.split(":", 1)
+              assert algo in {"SHA256", "SHA512"}
+              assert pathlib.PurePath(name).name == name
+              assert urllib.parse.urlsplit(url).hostname in {"deb.debian.org", "mirror.mariadb.org", "security.debian.org", "download.passbolt.com"}
+              key = (algo, expected)
+              tasks[key] = (url, name, int(size), algo, expected)
+          assert len(tasks) > 164
+          def retrieve(task):
+              url, name, size, algo, expected = task
+              folder = root / expected
+              folder.mkdir(exist_ok=True)
+              path = folder / name
+              h = hashlib.new(algo.lower())
+              n = 0
+              with urllib.request.urlopen(url.replace("http://", "https://", 1), timeout=120) as r, path.open("wb") as out:
+                  for chunk in iter(lambda: r.read(1024*1024), b""):
+                      n += len(chunk)
+                      h.update(chunk)
+                      out.write(chunk)
+              if n != size or h.hexdigest() != expected:
+                  raise ValueError(f"source hash/size mismatch: {name}")
+              return {"name": name, "size": n, "algorithm": algo, "hash": expected, "source": url, "path": str(path)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              result = list(pool.map(retrieve, tasks.values()))
+          pathlib.Path("audit/source-archive-manifest.json").write_text(json.dumps(result, indent=2))
+          print(f"Verified {len(result)} source files; {sum(x['size'] for x in result)} bytes")
+          PY
+      - name: Retrieve official signed Passbolt release evidence and source tree
+        run: |
+          set -euo pipefail
+          mkdir -p passbolt-source
+          curl --fail --silent --show-error --location https://api.github.com/repos/passbolt/passbolt_api/releases/tags/v5.19.0 -o passbolt-source/release.json
+          git clone --quiet --depth 1 --branch v5.19.0 https://github.com/passbolt/passbolt_api.git passbolt-source/api
+          git -C passbolt-source/api rev-parse HEAD | tee passbolt-source/commit.txt
+          git -C passbolt-source/api cat-file -p v5.19.0 > passbolt-source/tag.txt
+          git -C passbolt-source/api archive --format=tar.gz -o "$PWD/passbolt-source/api-v5.19.0.tar.gz" HEAD
+          rm -rf passbolt-source/api
+          # A tagged application tree is not by itself proof of complete corresponding source of the Debian package.
+          printf '%s\n' 'Open review: package build/install scripts, exact bundled dependencies and frontend assets; no compliance approval asserted.' > passbolt-source/REVIEW-REQUIRED.txt
+      - name: Upload source archives and audit for manual compliance verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: candidate-corresponding-source-review
+          path: |
+            audit/
+            sources/
+            passbolt-source/
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
