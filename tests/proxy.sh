@@ -20,8 +20,11 @@ for ((i=0;i<180;i++)); do
 done
 [[ $(docker inspect -f '{{.State.Health.Status}}' "$name") == healthy ]]
 docker exec "$name-client" curl -fsS --max-time 10 "http://$name:8080/healthcheck/status.json"
-[[ $(docker exec "$name-denied" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://$name:8080/healthcheck/status.json") == 403 ]]
+status=$(docker exec "$name-denied" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://$name:8080/healthcheck/status.json")
+echo "Denied client HTTP status: $status"
+[[ $status == 403 ]] || { docker exec "$name" nginx -T; exit 1; }
+docker exec "$name" nginx -T
 for port in 80 443; do
-  if docker exec "$name-denied" curl -ksS --max-time 3 "http://$name:$port/" >/dev/null 2>&1; then exit 1; fi
-  if docker exec "$name-denied" curl -ksS --max-time 3 "https://$name:$port/" >/dev/null 2>&1; then exit 1; fi
+  if docker exec "$name-denied" curl -ksS --max-time 3 "http://$name:$port/" >/dev/null 2>&1; then echo "Unexpected reachable backend port $port" >&2; exit 1; fi
+  if docker exec "$name-denied" curl -ksS --max-time 3 "https://$name:$port/" >/dev/null 2>&1; then echo "Unexpected reachable backend port $port" >&2; exit 1; fi
 done
