@@ -1,0 +1,25 @@
+name: Experimental libxml2 backport
+on:
+  push:
+    branches: [security/libxml2-1.1.1]
+permissions:
+  contents: read
+concurrency:
+  group: passbolt-aio-build
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build experimental packages
+        run: |
+          mkdir -p evidence
+          docker run --rm -v "$PWD/security:/input:ro" -v "$PWD/evidence:/evidence" debian:trixie bash /input/build-libxml2-backport.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: experimental-libxml2-evidence
+          path: evidence/
+          if-no-files-found: warn
