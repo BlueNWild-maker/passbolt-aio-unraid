@@ -1,6 +1,10 @@
 # Security
 
-Private LAN/VPN only. Trusted HTTPS and encrypted off-host backups are required.
+For release 1.1.1, trusted HTTPS and encrypted off-host backups are required. Public HTTPS deployment is permitted; a LAN/VPN is optional defense in depth. Earlier releases retain their original deployment guidance. Do not expose the database, backend HTTP port, Unraid management or other internal services.
+
+## 1.1.1 release candidate
+
+[Security comparison and tests](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49869533379): zero new/worsened or fixable HIGH/CRITICAL blockers, 79 inherited HIGH findings without a listed fix, 24 verified exceptions and one explicitly accepted inherited CRITICAL finding. The owner accepts the exact inherited libxml2 CVE-2026-6653 risk for HTTPS deployments until 2027-01-15. Debian classifies the issue as minor/no-dsa; crafted XML can cause denial of service if the affected code is reachable. The package is not fixed, and application reachability is unverified. This is not a security certification or proof that all risks match upstream. Review the final release's raw reports, install updates promptly, restrict access to internal ports and consider rate limiting and network access controls. Any available fix, changed package version or expired acceptance invalidates this exact acceptance. See [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-6653) and [Passbolt HTTPS instructions](https://www.passbolt.com/docs/hosting/tls/ce/docker-auto/).
 
 ## 1.0.0
 

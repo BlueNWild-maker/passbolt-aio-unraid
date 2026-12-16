@@ -11,7 +11,7 @@ mkdir -p /boot/config/plugins/dockerMan/templates-user
 curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ~~~
 
-Unraid: Docker → Add Container → Passbolt-AIO. HTTPS-Adresse, vertrauenswürdiges Zertifikat samt Schlüssel, öffentlichen age-Empfänger und persistente Pfade konfigurieren. Standardport 8445. Nur privates LAN/VPN; Backend-TLS beim Reverse Proxy prüfen. CA-Listung geplant; bis zur Freigabe manuelle Installation.
+Unraid: Docker → Add Container → Passbolt-AIO. HTTPS-Adresse, vertrauenswürdiges Zertifikat samt Schlüssel, öffentlichen age-Empfänger und persistente Pfade konfigurieren. Standardport 8445. Ab veröffentlichter Version 1.1.1 ist öffentlicher HTTPS-Betrieb zulässig; VPN ist optional. [Sicherheitshinweise](SECURITY.md) zu verbleibenden Risiken beachten. Nur vertrauenswürdiges HTTPS freigeben, Backend isolieren. Für frühere Versionen gelten die bisherigen Hinweise. CA-Listung geplant; bis zur Freigabe manuelle Installation.
 
 Admin-E-Mail im Template eintragen. Registrierungslink abrufen:
 
@@ -27,6 +27,6 @@ Alle drei persistenten Mounts beibehalten. Verschlüsselte Backups täglich und 
 
 MIT-Wrapper; Passbolt AGPL-3.0. [Lizenzhinweise](NOTICE).
 
-## Reverse Proxy (1.1.0)
+## Reverse Proxy (1.1.1)
 
-Erst nach Veröffentlichung von 1.1.0 verwenden. `AIO_TRANSPORT=proxy`, `AIO_TRUSTED_PROXY_IP` auf die feste IPv4-Adresse des Nginx Proxy Managers setzen. Beide Container in ein dediziertes Docker-Netz aufnehmen. Keine Host-Portfreigabe für Passbolt; im NPM HTTP zum Container auf Port 8080 konfigurieren, öffentliches HTTPS mit gültigem Zertifikat erzwingen. Keine TLS-Dateien an Passbolt mounten. HTTPS-URL und age-Empfänger bleiben Pflicht. Standardmodus `direct` bleibt unverändert. Kein unverschlüsseltes Backend über fremde Hosts oder ungeschützte Netze.
+Erst nach Veröffentlichung von 1.1.1 verwenden. `AIO_TRANSPORT=proxy`, `AIO_TRUSTED_PROXY_IP` auf die feste IPv4-Adresse des Nginx Proxy Managers setzen. Beide Container in ein dediziertes Docker-Netz aufnehmen. Keine Host-Portfreigabe für Passbolt; im NPM HTTP zum Container auf Port 8080 konfigurieren, öffentliches HTTPS mit gültigem Zertifikat erzwingen. Keine TLS-Dateien an Passbolt mounten. HTTPS-URL und age-Empfänger bleiben Pflicht. Standardmodus `direct` bleibt unverändert. Kein unverschlüsseltes Backend über fremde Hosts oder ungeschützte Netze.

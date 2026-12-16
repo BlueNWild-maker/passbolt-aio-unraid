@@ -15,7 +15,7 @@
   <ReadMe>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/README.md</ReadMe>
   <Category>Tools:Utilities</Category>
   <ExtraSearchTerms>password manager credentials secure notes passbolt mariadb all in one</ExtraSearchTerms>
-  <Requires>Trusted HTTPS at browser; direct mode requires certificate and key; proxy mode requires dedicated Docker network and fixed proxy IP; working DNS; private LAN or VPN. SMTP optional for initial local testing. x86-64. Keep recovery kits and off-host backups.</Requires>
+  <Requires>Trusted HTTPS at browser; direct mode requires certificate and key; proxy mode requires dedicated Docker network and fixed proxy IP; working DNS; public HTTPS supported from released 1.1.1; VPN optional; review SECURITY.md for residual risks. SMTP optional for initial local testing. x86-64. Keep recovery kits and off-host backups.</Requires>
   <Beta>false</Beta>
   <DefaultTagDescription>Stable release channel</DefaultTagDescription>
   <License>AGPL-3.0-only (upstream); MIT (wrapper)</License>

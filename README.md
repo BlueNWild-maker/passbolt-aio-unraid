@@ -15,7 +15,7 @@ mkdir -p /boot/config/plugins/dockerMan/templates-user
 curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ~~~
 
-Docker → Add Container → Passbolt-AIO. Set the final HTTPS URL, trusted certificate/key, age public recipient and persistent paths. Default HTTPS port: 8445. Private LAN/VPN only; verify backend TLS when using a reverse proxy. Community Applications listing planned; manual installation until approval.
+Docker → Add Container → Passbolt-AIO. Set the final HTTPS URL, trusted certificate/key, age public recipient and persistent paths. Default HTTPS port: 8445. For released version 1.1.1, public HTTPS is permitted; VPN is optional. Read [Security](SECURITY.md) for inherited residual risks. Expose only trusted HTTPS; keep the backend isolated as described below. Earlier versions retain their original restrictions. Community Applications listing planned; manual installation until approval.
 
 ~~~sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
@@ -34,6 +34,6 @@ Restore into a **new empty appdata** directory only, with the old container stop
 
 MIT wrapper; upstream AGPL-3.0 and other component licenses apply. See NOTICE. Not affiliated with Passbolt SA.
 
-## Reverse proxy (1.1.0)
+## Reverse proxy (1.1.1)
 
-Use only after 1.1.0 is released. Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the fixed IPv4 address of Nginx Proxy Manager. Use a dedicated Docker network, publish no Passbolt host ports, and configure NPM to forward HTTP to container port 8080. Require trusted HTTPS at NPM. Do not mount TLS files into Passbolt. The HTTPS origin and age recipient remain mandatory. Default `direct` mode is unchanged. Never use plaintext backend traffic across untrusted networks or hosts.
+Use only after 1.1.1 is released. Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the fixed IPv4 address of Nginx Proxy Manager. Use a dedicated Docker network, publish no Passbolt host ports, and configure NPM to forward HTTP to container port 8080. Require trusted HTTPS at NPM. Do not mount TLS files into Passbolt. The HTTPS origin and age recipient remain mandatory. Default `direct` mode is unchanged. Never use plaintext backend traffic across untrusted networks or hosts.

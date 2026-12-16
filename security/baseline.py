@@ -81,7 +81,7 @@ def compare(candidate, baseline, unresolved):
             and v["VulnerabilityID"] == "CVE-2026-6653"
             and v["InstalledVersion"] == b["InstalledVersion"] == "2.12.7+dfsg+really2.9.14-2.1+deb13u3"
             and dt.date(2026, 12, 15) <= dt.datetime.now(dt.timezone.utc).date() <= dt.date(2027, 1, 15)):
-            inherited.append((v, "EXPLICIT CRITICAL RISK ACCEPTANCE: owner approved exact inherited Debian package; private LAN/VPN deployment only; reachability unverified; expires 2027-01-15; https://security-tracker.debian.org/tracker/CVE-2026-6653"))
+            inherited.append((v, "EXPLICIT CRITICAL RISK ACCEPTANCE: owner approved exact inherited Debian package for HTTPS deployment; Debian no-dsa (minor issue), remote denial of service from crafted XML if reachable; not fixed; application reachability unverified; VPN optional; expires 2027-01-15; https://security-tracker.debian.org/tracker/CVE-2026-6653"))
         elif v["Severity"] == "CRITICAL":
             review.append((v, "inherited critical finding requires specific review before publication"))
         else:
