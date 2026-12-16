@@ -50,7 +50,9 @@ jobs:
           set -euo pipefail
           f=/etc/apt/sources.list.d/passbolt.sources
           test -f "$f"
-          sed -i 's|https://download.passbolt.com/ce/debian|https://download.passbolt.com/server/debian|;s/^Suites: buster$/Suites: trixie/;s/^Types: deb$/Types: deb deb-src/' "$f"
+          sed -i 's|https://download.passbolt.com/ce/debian|https://download.passbolt.com/server/debian|;s/^Suites:[[:space:]]*buster[[:space:]]*$/Suites: trixie/;s/^Types:[[:space:]]*deb[[:space:]]*$/Types: deb deb-src/' "$f"
+          grep -Fx 'Types: deb deb-src' "$f"
+          grep -Fx 'Suites: trixie' "$f"
           cat "$f" > /review/new-repository.txt
           apt-get update -o APT::Update::Error-Mode=any > /review/apt-update.log 2>&1 || { cat /review/apt-update.log; echo "Repository update failed; source not verified." > /review/source-result.txt; exit 0; }
           cd /review
@@ -72,6 +74,84 @@ jobs:
           git ls-remote https://github.com/passbolt/passbolt_docker.git 'refs/tags/*5.19.0*' > review/docker-tags.txt
           git ls-remote https://github.com/passbolt/passbolt_packaging.git 'refs/tags/*5.19.0*' > review/packaging-tags.txt
           printf '%s\n' 'No automatic license approval. Check exact packaging build/install scripts, frontend source and dependencies against these records.' > review/REVIEW-REQUIRED.txt
+      - name: Reuse verified distribution source archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-corresponding-source-review
+          run-id: 49871364301
+          github-token: ${{ github.token }}
+          path: combined
+      - name: Collect exact upstream packaging, frontend and shipped dependency sources
+        run: |
+          set -euo pipefail
+          test "$(cat combined/audit/manifest.sha256)" = "$(cat candidate-manifest.txt)"
+          mkdir -p combined/passbolt-source/upstream combined/passbolt-source/package-review
+          cp -a review/. combined/passbolt-source/package-review/
+          export OUT="$PWD/combined/passbolt-source/upstream"
+          archive_tag() {
+            local repo=$1 tag=$2 expected=$3 name=$4 dir
+            dir=$(mktemp -d)
+            git clone --quiet --depth 1 --branch "$tag" "https://github.com/$repo.git" "$dir"
+            test "$(git -C "$dir" rev-parse "$tag")" = "$expected"
+            git -C "$dir" rev-parse HEAD > "$OUT/$name.commit.txt"
+            git -C "$dir" cat-file -p "$tag" > "$OUT/$name.tag.txt"
+            git -C "$dir" archive --format=tar.gz -o "$OUT/$name.tar.gz" HEAD
+            rm -rf "$dir"
+          }
+          archive_tag passbolt/passbolt_packaging 5.19.0-ce-all ee78d3531ff67205a2dc8c8b9cc1fefa8d91b05e packaging-5.19.0-ce
+          archive_tag passbolt/passbolt_styleguide v5.19.1 bf3916c7d10a5789785c8616f016c13aba978485 styleguide-5.19.1
+          archive_tag openpgpjs/openpgpjs v5.11.3 989af155fd3354fab72f5d31b2f3944b890e65f6 openpgp-5.11.3
+          # Actual shipped PHP dependency source and metadata, taken only from the pristine image.
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'tar -C /usr/share/php/passbolt -czf - vendor' > "$OUT/shipped-php-vendor.tar.gz"
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /usr/share/php/passbolt/vendor/composer/installed.json' > "$OUT/installed-composer.json"
+          # Match the official API lockfile to installed production dependency versions/references.
+          tar -xOzf combined/passbolt-source/api-v5.19.0.tar.gz composer.lock > "$OUT/api-composer.lock"
+          tar -xOzf combined/passbolt-source/api-v5.19.0.tar.gz package-lock.json > "$OUT/api-package-lock.json"
+          python3 - <<'PY'
+          import json, pathlib
+          p=pathlib.Path("combined/passbolt-source/upstream")
+          installed=json.loads((p/"installed-composer.json").read_text())
+          locked=json.loads((p/"api-composer.lock").read_text())
+          installed=installed.get("packages",[]) if isinstance(installed,dict) else installed
+          expected={x["name"]:x for x in locked["packages"]}
+          actual={x["name"]:x for x in installed}
+          issues=[]
+          for name, row in expected.items():
+              got=actual.get(name)
+              if not got or got.get("version")!=row.get("version") or got.get("source",{}).get("reference")!=row.get("source",{}).get("reference"):
+                  issues.append(name)
+          extra=sorted(set(actual)-set(expected))
+          report={"locked":len(expected),"installed":len(actual),"mismatches":issues,"extra":extra}
+          (p/"dependency-comparison.json").write_text(json.dumps(report,indent=2))
+          print(report)
+          PY
+          # Capture installed frontend and compare shipped built assets to the immutable API tree.
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'tar -C /usr/share/php/passbolt -czf - webroot/js webroot/css' > "$OUT/shipped-frontend-assets.tar.gz"
+          python3 - <<'PY'
+          import tarfile, hashlib, pathlib, json
+          p=pathlib.Path("combined/passbolt-source/upstream")
+          def files(archive):
+              with tarfile.open(archive) as t:
+                  return {m.name:hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in t.getmembers() if m.isfile() and m.name.startswith(("webroot/js/","webroot/css/"))}
+          a=files("combined/passbolt-source/api-v5.19.0.tar.gz")
+          b=files(p/"shipped-frontend-assets.tar.gz")
+          report={"matching":sum(a.get(k)==v for k,v in b.items()),"different":sorted(k for k,v in b.items() if k in a and a[k]!=v),"not_in_api_tree":sorted(set(b)-set(a))}
+          (p/"frontend-comparison.json").write_text(json.dumps(report,indent=2))
+          print(report)
+          PY
+          # Record upstream Docker provenance without modifying the tested image.
+          upstream=$(cat combined/audit/upstream-image.txt)
+          docker pull --platform linux/amd64 "$upstream"
+          docker image inspect "$upstream" > "$OUT/upstream-docker-inspect.json"
+          (cd "$OUT" && sha256sum ./* > ../upstream-SHA256SUMS)
+      - name: Upload consolidated source archive for final approval
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-corresponding-source-review
+          path: combined/
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
