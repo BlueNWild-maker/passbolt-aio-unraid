@@ -31,8 +31,17 @@ jobs:
           docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -s passbolt-ce-server; cat /usr/share/doc/passbolt-ce-server/copyright' > review/package-and-copyright.txt
           docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -L passbolt-ce-server; ls -la /var/lib/dpkg/info/passbolt-ce-server.*' > review/package-files.txt
           docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'find /usr/share/php/passbolt -type f \( -name composer.lock -o -name package-lock.json -o -name package.json -o -name "*.map" -o -name installed.json -o -name "*LICENSE*" \) -print' > review/dependency-and-source-map-paths.txt
-          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /etc/apt/sources.list.d/passbolt.sources; cat /usr/share/php/passbolt/composer.json' > review/repository-and-composer.txt
-          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /usr/share/php/passbolt/composer.lock' > review/composer.lock
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /etc/apt/sources.list.d/passbolt.sources; dpkg-query -L passbolt-ce-server | grep -E "/(composer[.](json|lock)|package(-lock)?[.]json|installed[.]json)$" || true' > review/repository-and-composer.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec '
+            for name in composer.json composer.lock; do
+              echo "=== $name ==="
+              paths=$(dpkg-query -L passbolt-ce-server | grep -E "/$name$" || true)
+              if test -z "$paths"; then echo "NOT SHIPPED: obtain exact dependency metadata from upstream"; continue; fi
+              while IFS= read -r p; do
+                if test -f "$p"; then printf "PATH: %s\n" "$p"; cat "$p"; printf "\n"; fi
+              done <<< "$paths"
+            done
+          ' > review/composer-metadata.txt
           cp candidate-commit.txt candidate-manifest.txt candidate-image-id.txt review/
       - name: Query authenticated new upstream repository for exact source package
         run: |
