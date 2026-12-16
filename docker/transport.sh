@@ -14,7 +14,7 @@ configure_transport() {
       # Upstream creates its own internal certificate; no host certificate is needed.
       # Rewrite only known listen directives; fail closed on unexpected upstream layout.
       local file found=0
-      for file in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+      for file in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf /etc/nginx/snippets/passbolt-ssl.conf; do
         [[ -f "$file" ]] || continue
         [[ "$file" != /etc/nginx/conf.d/aio-proxy.conf ]] || continue
         if grep -Eq '^[[:space:]]*listen[[:space:]]+(80|443|\[::\]:(80|443))([[:space:];])' "$file"; then
