@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
+    if: ${{ !contains(github.event.head_commit.message, '[regression-only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -142,4 +143,68 @@ jobs:
         with:
           name: experimental-libxml2-evidence
           path: evidence/
+          if-no-files-found: warn
+
+  regression:
+    if: ${{ contains(github.event.head_commit.message, '[regression-only]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Download exact previously tested source and binary packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: experimental-libxml2-evidence
+          run-id: 49858009524
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Run upstream regression harness against candidate and negative control
+        run: |
+          set -euo pipefail
+          mkdir -p regression
+          (cd evidence && sha256sum -c SHA256SUMS)
+          docker run --rm --network bridge -v "$PWD/evidence:/evidence:ro" -v "$PWD/regression:/out" debian:trixie bash -s <<'SH'
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -o APT::Update::Error-Mode=any
+          apt-get install -y --no-install-recommends build-essential dpkg-dev pkg-config ca-certificates
+          version=2.12.7+dfsg+really2.9.14-2.1+deb13u3
+          mkdir -p /work/candidate /work/base
+          cd /work
+          cp /evidence/libxml2_*+aio1.dsc /evidence/libxml2_*.tar.xz .
+          dpkg-source -x --no-check "libxml2_${version}+aio1.dsc" src
+          cmp src/debian/patches/aio-cve-2026-6653.patch /evidence/ubuntu-backport.patch
+          dpkg-deb -x "/evidence/libxml2_${version}+aio1_amd64.deb" candidate
+          dpkg-deb -x "/evidence/libxml2-dev_${version}+aio1_amd64.deb" candidate
+          apt-get download "libxml2=$version"
+          dpkg-deb -x "libxml2_${version}_amd64.deb" base
+          apt-get install -y --no-install-recommends libicu76
+          cd src
+          ./configure --without-python --without-lzma --without-zlib > /out/configure.log 2>&1
+          cc -o /work/testrecurse -I/work/candidate/usr/include/libxml2 testrecurse.c -L/work/candidate/usr/lib/x86_64-linux-gnu -lxml2 -lpthread
+          for kind in candidate base; do
+            export LD_LIBRARY_PATH="/work/$kind/usr/lib/x86_64-linux-gnu"
+            ldd /work/testrecurse | tee "/out/$kind-ldd.txt"
+            grep -F "$LD_LIBRARY_PATH/libxml2.so.2" "/out/$kind-ldd.txt"
+            rc=0
+            timeout 60 /work/testrecurse 'Parsing non-recursive huge case' > "/out/$kind-test.txt" 2>&1 || rc=$?
+            cat "/out/$kind-test.txt"
+            printf '%s\n' "$rc" > "/out/$kind-exit.txt"
+          done
+          test "$(cat /out/candidate-exit.txt)" = 0
+          grep -F 'Total 1 tests, no errors' /out/candidate-test.txt
+          if test "$(cat /out/base-exit.txt)" = 0; then
+            echo "INCONCLUSIVE: official harness passes on both versions; no CVE-specific fix claim or release approval." | tee /out/decision.txt
+          else
+            echo "Differential result requires review; no automatic release approval." | tee /out/decision.txt
+          fi
+          SH
+          cat regression/decision.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: libxml2-regression-evidence
+          path: regression/
           if-no-files-found: warn
