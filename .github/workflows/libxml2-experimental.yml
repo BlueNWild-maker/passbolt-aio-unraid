@@ -29,7 +29,16 @@ jobs:
             version=$(dpkg-parsechangelog -l"$src/debian/changelog" -SVersion)
             dpkg --compare-versions "$version" ge 2.9.14+dfsg-1.3ubuntu3.8
             test -f "$src/debian/patches/CVE-2026-6653.patch"
+            dpkg --compare-versions "$version" ge 2.9.14+dfsg-1.3ubuntu3.10
+            mkdir -p /evidence/ubuntu-security-patches
             cp "$src/debian/patches/CVE-2026-6653.patch" /evidence/ubuntu-backport.patch
+            for cve in 86140 86138 86142 86143 86144; do
+              test -s "$src/debian/patches/CVE-2026-$cve.patch"
+              cp "$src/debian/patches/CVE-2026-$cve.patch" /evidence/ubuntu-security-patches/
+            done
+            grep -E "^CVE-2026-(86140|86138|86142|86143|86144)[.]patch([[:space:]]|$)" "$src/debian/patches/series" | awk "{print \$1}" > /evidence/ubuntu-security-patches/series
+            test "$(wc -l < /evidence/ubuntu-security-patches/series)" = 5
+            (cd /evidence/ubuntu-security-patches && sha256sum ./*.patch series > SHA256SUMS)
             cp "$src/debian/changelog" /evidence/ubuntu-changelog
             cp ./*.dsc /evidence/
             printf "%s\n" "$version" > /evidence/ubuntu-source-version
@@ -49,7 +58,7 @@ jobs:
             cd /work
             apt-get download "libxml2=$version"
             base=$(find . -maxdepth 1 -name "libxml2_*.deb" -print -quit)
-            candidate="/evidence/libxml2_${version}+aio1_amd64.deb"
+            candidate="/evidence/libxml2_${version}+aio2_amd64.deb"
             test -s "$base" && test -s "$candidate"
             for field in Package Architecture Depends Pre-Depends Breaks Conflicts Replaces Provides; do
               dpkg-deb -f "$base" "$field" > "/work/base/$field"
@@ -80,10 +89,10 @@ jobs:
           printf '%s\n' "$base@$digest" > evidence/upstream-image.txt
           docker build --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" -t passbolt-aio:baseline .
           mkdir -p /tmp/aio-candidate
-          cp evidence/libxml2_*+aio1_amd64.deb /tmp/aio-candidate/
+          cp evidence/libxml2_*+aio2_amd64.deb /tmp/aio-candidate/
           printf '%s\n' 'FROM passbolt-aio:baseline' 'COPY *.deb /tmp/aio-libxml2/' 'RUN dpkg -i /tmp/aio-libxml2/*.deb && apt-get check && rm -rf /tmp/aio-libxml2' > /tmp/aio-candidate/Dockerfile
           docker build --platform linux/amd64 -t passbolt-aio:test /tmp/aio-candidate
-          docker run --rm --network none --entrypoint bash passbolt-aio:test -euc 'dpkg-query -W libxml2; test "$(dpkg-query -W -f="\${Version}" libxml2)" = "2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1"; php -r "exit(simplexml_load_string(\"<root>ok</root>\") === false ? 1 : 0);"'
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -euc 'dpkg-query -W libxml2; test "$(dpkg-query -W -f="\${Version}" libxml2)" = "2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio2"; php -r "exit(simplexml_load_string(\"<root>ok</root>\") === false ? 1 : 0);"'
           bash tests/smoke.sh passbolt-aio:test
           bash tests/proxy.sh passbolt-aio:test
       - name: Scan exact official upstream without suppressing findings

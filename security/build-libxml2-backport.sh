@@ -30,14 +30,26 @@ mkdir -p debian/patches
 cp /evidence/ubuntu-backport.patch debian/patches/aio-cve-2026-6653.patch
 printf '%s\n' aio-cve-2026-6653.patch >> debian/patches/series
 QUILT_PATCHES=debian/patches quilt push -a
-DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio1" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'
+# Apply additional fixes in authenticated Ubuntu source-package order. Fail closed on any mismatch.
+(cd /evidence/ubuntu-security-patches && sha256sum -c SHA256SUMS)
+while IFS= read -r name; do
+    case "$name" in CVE-2026-86140.patch|CVE-2026-86138.patch|CVE-2026-86142.patch|CVE-2026-86143.patch|CVE-2026-86144.patch) ;; *) exit 1 ;; esac
+    patch --dry-run --batch --forward --fuzz=0 -p1 < "/evidence/ubuntu-security-patches/$name"
+    cp "/evidence/ubuntu-security-patches/$name" "debian/patches/aio-$name"
+    printf "%s\n" "aio-$name" >> debian/patches/series
+    QUILT_PATCHES=debian/patches quilt push --fuzz=0
+done < /evidence/ubuntu-security-patches/series
+DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio2" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'
 ## Build source first, before compilation generates binary files in the tree.
 # Full dpkg-buildpackage produces matching source and binary artifacts.
 dpkg-buildpackage -us -uc
 cd /work
-candidate="libxml2_${version}+aio1.dsc"
+candidate="libxml2_${version}+aio2.dsc"
 test -s "$candidate"
 dpkg-source -x "$candidate" /work/source-verification
 cmp /work/source-verification/debian/patches/aio-cve-2026-6653.patch /evidence/ubuntu-backport.patch
+while IFS= read -r name; do
+    cmp "/work/source-verification/debian/patches/aio-$name" "/evidence/ubuntu-security-patches/$name"
+done < /evidence/ubuntu-security-patches/series
 cp ./*.deb "$candidate" ./*.tar.* ./*.buildinfo ./*.changes /evidence/
-(cd /evidence && sha256sum ./*.deb ./*.dsc ./*.tar.* ./*.buildinfo ./*.changes ./upstream.patch ./ubuntu-backport.patch > SHA256SUMS)
+(cd /evidence && sha256sum ./*.deb ./*.dsc ./*.tar.* ./*.buildinfo ./*.changes ./upstream.patch ./ubuntu-backport.patch ./ubuntu-security-patches/*.patch ./ubuntu-security-patches/series ./ubuntu-security-patches/SHA256SUMS > SHA256SUMS)
