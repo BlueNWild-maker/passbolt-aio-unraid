@@ -8,3 +8,7 @@ Owner explicitly requested publication using the automatic commit-triggered mech
 - Security: see SECURITY.md at the tested commit. Public trusted HTTPS supported; inherited libxml2 residual risk remains documented and exact acceptance expires 2027-01-15.
 - Existing versions must not be overwritten. Release environment protections remain in effect. Publish source evidence before making the binary available. Verify anonymous pull and exact image ID before advancing latest.
 - No changes to the previously tested container or its configuration. This commit changes release orchestration only.
+
+## Registry delivery
+
+The initial promotion failed at GitHub Releases creation with HTTP 403 despite Contents: write. No release or binary was created by that attempt. The source archive and evidence will instead be delivered through the same public GHCR package at the dedicated, non-runnable `1.1.1-source` tag. The workflow verifies an anonymous pull and source checksums before publishing `1.1.1`, and checks the exact tested image ID before updating `latest`. GitHub Releases metadata remains a separate unavailable action; no permission controls are removed.

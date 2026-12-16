@@ -37,3 +37,18 @@ MIT wrapper; upstream AGPL-3.0 and other component licenses apply. See NOTICE. N
 ## Reverse proxy (1.1.1)
 
 Use only after 1.1.1 is released. Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the fixed IPv4 address of Nginx Proxy Manager. Use a dedicated Docker network, publish no Passbolt host ports, and configure NPM to forward HTTP to container port 8080. Require trusted HTTPS at NPM. Do not mount TLS files into Passbolt. The HTTPS origin and age recipient remain mandatory. Default `direct` mode is unchanged. Never use plaintext backend traffic across untrusted networks or hosts.
+
+## Source archive (1.1.1)
+
+The companion public registry tag `1.1.1-source` contains the archived upstream and wrapper sources and release evidence. It is an archive image, not a runnable application. Once published, retrieve it with:
+
+```sh
+docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
+cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source /not-executed)
+docker cp "$cid:/corresponding-source.tar" .
+docker cp "$cid:/release-evidence.tar.gz" .
+docker cp "$cid:/SHA256SUMS" .
+docker rm "$cid"
+```
+
+The source audit documents the missing upstream Passbolt APT source package and the separately archived matching Git sources. No independent legal certification is asserted. See [NOTICE](NOTICE).

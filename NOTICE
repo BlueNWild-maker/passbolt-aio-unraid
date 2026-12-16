@@ -8,3 +8,5 @@ MariaDB and other Debian packages retain their own licenses.
 Before publicly distributing images, verify the exact corresponding source,
 license notices and redistribution obligations for every shipped component.
 Do not imply official support or endorsement. The icon is original packaging art.
+
+For 1.1.1, the public companion registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source distributes the archived source evidence alongside the binary; retrieval instructions are in README.md. The audit documents the missing upstream APT source index and separately archived Git sources. This is not an independent legal certification. Report any source omissions to the maintainer.

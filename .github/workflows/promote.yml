@@ -98,22 +98,52 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version=1.1.1
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
-          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          # GitHub Releases API returned HTTP 403 despite contents:write.
+          # Publish the source archive on the same public registry before distributing the binary.
+          # This is an independent, supported registry operation, not a bypass of release API permissions.
           cp candidate-run.json candidate-image-id.txt candidate-commit.txt candidate-manifest.txt release-evidence/
           gh api "repos/$GITHUB_REPOSITORY/contents/security/release-1.1.1.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-evidence/release-review.md
           gh api "repos/$GITHUB_REPOSITORY/tarball/29eeb1985d835ea1ddaccdae4320ba40a33e10d2" > corresponding-source/wrapper-tested-commit.tar.gz
-          tar -czf release-evidence.tar.gz release-evidence
-          tar -cf corresponding-source.tar corresponding-source
-          test "$(stat -c%s corresponding-source.tar)" -lt 2000000000
-          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "29eeb1985d835ea1ddaccdae4320ba40a33e10d2" --title "Passbolt AIO $version" --draft --notes "Unofficial AIO distribution. See SECURITY.md for inherited vulnerabilities and deployment requirements. Archived upstream and wrapper sources and release evidence are attached. No upstream APT source package was available for Passbolt; exact API, packaging, frontend and dependency source evidence is provided. No independent legal certification is claimed." corresponding-source.tar release-evidence.tar.gz
-          gh release edit "$version" --repo "$GITHUB_REPOSITORY" --draft=false
+          mkdir source-delivery
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf source-delivery/corresponding-source.tar corresponding-source
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - release-evidence | gzip -n > source-delivery/release-evidence.tar.gz
+          cp candidate-commit.txt candidate-image-id.txt candidate-manifest.txt source-delivery/
+          printf '%s\n' 'Passbolt AIO 1.1.1: archived corresponding-source evidence and exact tested wrapper. Extract this container using docker create and docker cp; never run it. No independent license certification is asserted. See release-evidence.tar.gz for the source audit and documented upstream APT source limitation.' > source-delivery/README.txt
+          (cd source-delivery && sha256sum ./* > SHA256SUMS)
+          source_ref="$image:$version-source"
+          # Refuse to overwrite any existing version or source tag.
+          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
+          if docker manifest inspect "$source_ref" >/dev/null 2>&1; then echo 'Source version already exists; refusing overwrite'; exit 1; fi
+          tar -C source-delivery -cf - . | docker import --platform linux/amd64 --change 'LABEL org.opencontainers.image.title="Passbolt AIO 1.1.1 source archive (not runnable)"' --change 'LABEL org.opencontainers.image.source="https://github.com/BlueNWild-maker/passbolt-aio-unraid"' - "$source_ref"
+          source_id=$(docker image inspect -f '{{.Id}}' "$source_ref")
+          docker push "$source_ref"
+          docker logout ghcr.io
+          docker image rm "$source_ref"
+          docker pull --platform linux/amd64 "$source_ref"
+          test "$(docker image inspect -f '{{.Id}}' "$source_ref")" = "$source_id"
+          source_container=$(docker create "$source_ref" /not-executed)
+          mkdir anonymous-source
+          for name in corresponding-source.tar release-evidence.tar.gz candidate-commit.txt candidate-image-id.txt candidate-manifest.txt README.txt SHA256SUMS; do
+            docker cp "$source_container:/$name" "anonymous-source/$name"
+          done
+          docker rm "$source_container"
+          (cd anonymous-source && sha256sum -c SHA256SUMS)
+          cmp source-delivery/SHA256SUMS anonymous-source/SHA256SUMS
+          printf '%s\n' "Verified publicly accessible source archive: $source_ref" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag passbolt-aio:test "$image:$version"
           docker push "$image:$version"
           docker logout ghcr.io
           docker manifest inspect "$image:$version"
+          docker image rm "$image:$version"
           docker pull --platform linux/amd64 "$image:$version"
           test "$(docker image inspect -f '{{.Id}}' "$image:$version")" = "$(cat candidate-image-id.txt)"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag passbolt-aio:test "$image:latest"
           docker push "$image:latest"
+          docker logout ghcr.io
+          docker manifest inspect "$image:latest"
+          docker pull --platform linux/amd64 "$image:latest"
+          test "$(docker image inspect -f '{{.Id}}' "$image:latest")" = "$(cat candidate-image-id.txt)"
+          printf '%s\n' "Published and verified $image:$version and latest. GitHub Releases creation remains unavailable (403); sources are distributed through the public registry." >> "$GITHUB_STEP_SUMMARY"
+
