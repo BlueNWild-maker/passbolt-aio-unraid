@@ -1,4 +1,4 @@
-name: Archive sources for reviewed 1.1.1 candidate
+name: Inspect remaining Passbolt corresponding source
 on:
   push:
     branches: [release/source-audit-1.1.1]
@@ -9,79 +9,64 @@ concurrency:
   group: passbolt-aio-source-audit
   cancel-in-progress: false
 jobs:
-  sources:
+  passbolt-source:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - name: Fetch exact package inventory from successful stable candidate
+      - name: Fetch exact tested image
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: source-license-audit
-          run-id: 49869533379
+          name: tested-image
+          run-id: 49874131700
           github-token: ${{ github.token }}
-          path: audit
-      - name: Download and verify package source archives against authenticated APT hashes
+      - name: Verify artifact and inspect installed Passbolt package
         run: |
           set -euo pipefail
-          test "$(cat audit/wrapper-commit.txt)" = "69f01d53b9948ccdad7efa845602a9188717e318"
-          test "$(cat audit/upstream-image.txt audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat audit/manifest.sha256)"
-          mkdir -p sources
-          python3 - <<'PY'
-          import concurrent.futures, hashlib, pathlib, shlex, urllib.parse, urllib.request, json
-          root = pathlib.Path("sources")
-          tasks = {}
-          for line in pathlib.Path("audit/source-uris.txt").read_text().splitlines():
-              if not line.startswith("'"):
-                  continue
-              url, name, size, digest = shlex.split(line)
-              algo, expected = digest.split(":", 1)
-              assert algo in {"SHA256", "SHA512"}
-              assert pathlib.PurePath(name).name == name
-              assert urllib.parse.urlsplit(url).hostname in {"deb.debian.org", "mirror.mariadb.org", "security.debian.org", "download.passbolt.com"}
-              key = (algo, expected)
-              tasks[key] = (url, name, int(size), algo, expected)
-          assert len(tasks) > 164
-          def retrieve(task):
-              url, name, size, algo, expected = task
-              folder = root / expected
-              folder.mkdir(exist_ok=True)
-              path = folder / name
-              h = hashlib.new(algo.lower())
-              n = 0
-              with urllib.request.urlopen(url.replace("http://", "https://", 1), timeout=120) as r, path.open("wb") as out:
-                  for chunk in iter(lambda: r.read(1024*1024), b""):
-                      n += len(chunk)
-                      h.update(chunk)
-                      out.write(chunk)
-              if n != size or h.hexdigest() != expected:
-                  raise ValueError(f"source hash/size mismatch: {name}")
-              return {"name": name, "size": n, "algorithm": algo, "hash": expected, "source": url, "path": str(path)}
-          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-              result = list(pool.map(retrieve, tasks.values()))
-          pathlib.Path("audit/source-archive-manifest.json").write_text(json.dumps(result, indent=2))
-          print(f"Verified {len(result)} source files; {sum(x['size'] for x in result)} bytes")
-          PY
-      - name: Retrieve official signed Passbolt release evidence and source tree
+          sha256sum -c candidate-SHA256SUMS
+          test "$(cat candidate-commit.txt)" = "29eeb1985d835ea1ddaccdae4320ba40a33e10d2"
+          test "$(cat candidate-manifest.txt)" = "e4535e485b840aa6e1153d9b58fb4388b1352e5c8b565f907ca3e8f3ca470b70"
+          gzip -dc candidate.tar.gz | docker load
+          test "$(docker image inspect -f '{{.Id}}' passbolt-aio:test)" = "$(cat candidate-image-id.txt)"
+          mkdir -p review
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -s passbolt-ce-server; cat /usr/share/doc/passbolt-ce-server/copyright' > review/package-and-copyright.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -L passbolt-ce-server; ls -la /var/lib/dpkg/info/passbolt-ce-server.*' > review/package-files.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'find /usr/share/php/passbolt -type f \( -name composer.lock -o -name package-lock.json -o -name package.json -o -name "*.map" -o -name installed.json -o -name "*LICENSE*" \) -print' > review/dependency-and-source-map-paths.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /etc/apt/sources.list.d/passbolt.sources; cat /usr/share/php/passbolt/composer.json' > review/repository-and-composer.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /usr/share/php/passbolt/composer.lock' > review/composer.lock
+          cp candidate-commit.txt candidate-manifest.txt candidate-image-id.txt review/
+      - name: Query authenticated new upstream repository for exact source package
         run: |
           set -euo pipefail
-          mkdir -p passbolt-source
-          curl --fail --silent --show-error --location https://api.github.com/repos/passbolt/passbolt_api/releases/tags/v5.19.0 -o passbolt-source/release.json
-          git clone --quiet --depth 1 --branch v5.19.0 https://github.com/passbolt/passbolt_api.git passbolt-source/api
-          git -C passbolt-source/api rev-parse HEAD | tee passbolt-source/commit.txt
-          git -C passbolt-source/api cat-file -p v5.19.0 > passbolt-source/tag.txt
-          git -C passbolt-source/api archive --format=tar.gz -o "$PWD/passbolt-source/api-v5.19.0.tar.gz" HEAD
-          rm -rf passbolt-source/api
-          # A tagged application tree is not by itself proof of complete corresponding source of the Debian package.
-          printf '%s\n' 'Open review: package build/install scripts, exact bundled dependencies and frontend assets; no compliance approval asserted.' > passbolt-source/REVIEW-REQUIRED.txt
-      - name: Upload source archives and audit for manual compliance verification
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          docker run --rm -i -v "$PWD/review:/review" --entrypoint bash passbolt-aio:test -s <<'SH'
+          set -euo pipefail
+          f=/etc/apt/sources.list.d/passbolt.sources
+          test -f "$f"
+          sed -i 's|https://download.passbolt.com/ce/debian|https://download.passbolt.com/server/debian|;s/^Suites: buster$/Suites: trixie/;s/^Types: deb$/Types: deb deb-src/' "$f"
+          cat "$f" > /review/new-repository.txt
+          apt-get update -o APT::Update::Error-Mode=any > /review/apt-update.log 2>&1 || { cat /review/apt-update.log; echo "Repository update failed; source not verified." > /review/source-result.txt; exit 0; }
+          cd /review
+          mkdir -p apt-source
+          cd apt-source
+          if apt-get source --download-only passbolt-ce-server=5.19.0-1 > ../apt-source.log 2>&1; then
+            sha256sum ./* > ../apt-source.sha256
+            echo "Exact source package downloaded; inspect contents and dependencies before approval." > ../source-result.txt
+          else
+            cat ../apt-source.log
+            echo "Exact source package not available from new repository; upstream corresponding-source clarification needed." > ../source-result.txt
+          fi
+          SH
+          cat review/source-result.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Record official source references for further review
+        run: |
+          set -euo pipefail
+          git ls-remote https://github.com/passbolt/passbolt_api.git refs/tags/v5.19.0 'refs/tags/v5.19.0^{}' > review/api-tag.txt
+          git ls-remote https://github.com/passbolt/passbolt_docker.git 'refs/tags/*5.19.0*' > review/docker-tags.txt
+          git ls-remote https://github.com/passbolt/passbolt_packaging.git 'refs/tags/*5.19.0*' > review/packaging-tags.txt
+          printf '%s\n' 'No automatic license approval. Check exact packaging build/install scripts, frontend source and dependencies against these records.' > review/REVIEW-REQUIRED.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: candidate-corresponding-source-review
-          path: |
-            audit/
-            sources/
-            passbolt-source/
-          compression-level: 0
+          name: passbolt-package-source-review
+          path: review/
           retention-days: 30
           if-no-files-found: error
