@@ -74,6 +74,9 @@ jobs:
           base=passbolt/passbolt:5.19.0-1-ce
           digest=$(docker buildx imagetools inspect "$base" | awk '$1=="Digest:" && !seen++ {print $2}')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull --platform linux/amd64 "$base@$digest"
+          docker tag "$base@$digest" passbolt-aio:upstream
+          printf '%s\n' "$base@$digest" > evidence/upstream-image.txt
           docker build --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" -t passbolt-aio:baseline .
           mkdir -p /tmp/aio-candidate
           cp evidence/libxml2_*+aio1_amd64.deb /tmp/aio-candidate/
@@ -82,8 +85,19 @@ jobs:
           docker run --rm --network none --entrypoint bash passbolt-aio:test -euc 'dpkg-query -W libxml2; test "$(dpkg-query -W -f="\${Version}" libxml2)" = "2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1"; php -r "exit(simplexml_load_string(\"<root>ok</root>\") === false ? 1 : 0);"'
           bash tests/smoke.sh passbolt-aio:test
           bash tests/proxy.sh passbolt-aio:test
+      - name: Scan exact official upstream without suppressing findings
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: passbolt-aio:upstream
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: evidence/trivy-upstream.json
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
       - name: Scan private candidate without suppressing findings
-        if: ${{ always() }}
+        env:
+          TRIVY_SKIP_DB_UPDATE: 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: passbolt-aio:test
@@ -92,6 +106,37 @@ jobs:
           format: json
           output: evidence/trivy-candidate.json
           scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+      - name: Compare and expose every high and critical finding for review
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee evidence/security-comparison.txt >> "$GITHUB_STEP_SUMMARY"
+          import json, collections
+          from pathlib import Path
+          def read(name):
+              report = json.loads(Path("evidence", name).read_text())
+              if report.get("SchemaVersion") != 2 or report.get("ArtifactType") != "container_image":
+                  raise ValueError("Invalid container scan")
+              results = report.get("Results", [])
+              if not any(r.get("Class") == "os-pkgs" and r.get("Type") == "debian" for r in results):
+                  raise ValueError("Missing Debian OS scan")
+              return [(r.get("Class"), r.get("Type"), r.get("Target"), v) for r in results for v in (r.get("Vulnerabilities") or [])]
+          def key(row):
+              cls, typ, target, v = row
+              return cls, typ, v["PkgName"], v["VulnerabilityID"], v["InstalledVersion"], v.get("Severity")
+          upstream = read("trivy-upstream.json")
+          candidate = read("trivy-candidate.json")
+          baseline = {key(r) for r in upstream}
+          print("## Experimental candidate security evidence (not release approval)")
+          for name, rows in (("Official upstream", upstream), ("Patched candidate", candidate)):
+              print(name, dict(collections.Counter(r[3].get("Severity", "UNKNOWN") for r in rows)))
+          for row in candidate:
+              v = row[3]
+              if v.get("Severity") in {"HIGH", "CRITICAL"} or v.get("VulnerabilityID") == "CVE-2026-6653":
+                  state = "UNCHANGED" if key(row) in baseline else "NEW/CHANGED"
+                  print(f"- {state}: {v.get('Severity')} {v['PkgName']} {v['VulnerabilityID']} ({v['InstalledVersion']}; fix: {v.get('FixedVersion') or 'not listed'})")
+          print("No finding is waived or marked fixed by this comparison. CVE-specific regression evidence and final release gate still required.")
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
