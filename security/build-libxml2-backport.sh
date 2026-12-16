@@ -19,11 +19,13 @@ cd "$src"
 # Reject fuzzy or partial application. Adaptation, if needed, requires review.
 patch --dry-run --batch --forward --fuzz=0 -p1 < /evidence/upstream.patch
 mkdir -p debian/patches
-cp /evidence/upstream.patch debian/patches/aio-cve-2026-6653.patch
+sed -n '/^diff --git /,$p' /evidence/upstream.patch > debian/patches/aio-cve-2026-6653.patch
 printf '%s\n' aio-cve-2026-6653.patch >> debian/patches/series
 QUILT_PATCHES=debian/patches quilt push -a
 DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio1" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'
 dpkg-buildpackage -us -uc -b
+# Preserve the complete modified source package for review and redistribution.
+dpkg-source -b .
 cd /work
-cp ./*.deb /evidence/
+cp ./*.deb ./*.dsc ./*.tar.* /evidence/
 sha256sum /evidence/*.deb /evidence/upstream.patch > /evidence/SHA256SUMS
