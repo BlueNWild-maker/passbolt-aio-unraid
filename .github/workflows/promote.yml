@@ -1,0 +1,98 @@
+name: Promote reviewed 1.1.1 without rebuilding
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Successful Build, test and scan Passbolt AIO run ID
+        required: true
+        type: string
+      source_run:
+        description: Reviewed corresponding-source archive run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: passbolt-aio-build
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST != '' }}
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    steps:
+      - name: Validate exact completed candidate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ && "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > candidate-run.json
+          jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"' candidate-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.status == "completed" and .conclusion == "success"'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-image
+          run-id: ${{ inputs.candidate_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: source-license-audit
+          run-id: ${{ inputs.candidate_run }}
+          github-token: ${{ github.token }}
+          path: release-evidence/source-audit
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: trivy-security-report
+          run-id: ${{ inputs.candidate_run }}
+          github-token: ${{ github.token }}
+          path: release-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-corresponding-source-review
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+          path: corresponding-source
+      - name: Verify reviewed source and image match; publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_MANIFEST: ${{ vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST }}
+        run: |
+          set -euo pipefail
+          sha256sum -c candidate-SHA256SUMS
+          test "$(cat candidate-commit.txt)" = "$GITHUB_SHA"
+          test "$(cat candidate-manifest.txt)" = "$APPROVED_MANIFEST"
+          test "$(cat release-evidence/source-audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          test "$(cat corresponding-source/audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          cmp release-evidence/source-audit/packages.tsv corresponding-source/audit/packages.tsv
+          cmp release-evidence/source-audit/upstream-image.txt corresponding-source/audit/upstream-image.txt
+          test -s corresponding-source/audit/source-archive-manifest.json
+          # Explicit source compliance approval is still required: archive matching alone does not establish licensing compliance.
+          test -s corresponding-source/passbolt-source/api-v5.19.0.tar.gz
+          gzip -dc candidate.tar.gz | docker load
+          test "$(docker image inspect -f '{{.Id}}' passbolt-aio:test)" = "$(cat candidate-image-id.txt)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=1.1.1
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          cp candidate-run.json candidate-image-id.txt candidate-commit.txt candidate-manifest.txt release-evidence/
+          tar -czf release-evidence.tar.gz release-evidence
+          tar -cf corresponding-source.tar corresponding-source
+          test "$(stat -c%s corresponding-source.tar)" -lt 2000000000
+          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Passbolt AIO $version" --draft --notes "Unofficial AIO distribution. See SECURITY.md for inherited vulnerabilities and deployment requirements. Corresponding sources and release evidence are attached." corresponding-source.tar release-evidence.tar.gz
+          gh release edit "$version" --repo "$GITHUB_REPOSITORY" --draft=false
+          docker tag passbolt-aio:test "$image:$version"
+          docker push "$image:$version"
+          docker logout ghcr.io
+          docker manifest inspect "$image:$version"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag passbolt-aio:test "$image:latest"
+          docker push "$image:latest"
