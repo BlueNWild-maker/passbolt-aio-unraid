@@ -160,12 +160,30 @@ jobs:
           run-id: 49858009524
           github-token: ${{ github.token }}
           path: evidence
+      - name: Inventory unique high and critical vulnerabilities from existing candidate
+        run: |
+          mkdir -p regression
+          python3 - <<'PY' | tee regression/cve-inventory.txt
+          import json, collections
+          report = json.load(open("evidence/trivy-candidate.json"))
+          grouped = collections.defaultdict(list)
+          for result in report["Results"]:
+              for v in result.get("Vulnerabilities") or []:
+                  if v.get("Severity") in {"HIGH", "CRITICAL"}:
+                      grouped[v["VulnerabilityID"]].append(v)
+          print("Unique HIGH/CRITICAL IDs:", len(grouped))
+          for cve, findings in sorted(grouped.items()):
+              print(cve, findings[0].get("Severity"), findings[0].get("Title", ""))
+              print("  Packages:", ", ".join(sorted({v["PkgName"] + "=" + v["InstalledVersion"] for v in findings})))
+              print("  Advisory:", findings[0].get("PrimaryURL", ""))
+              print("  Disposition: pending individual runtime applicability review; no automatic exclusion")
+          PY
       - name: Run upstream regression harness against candidate and negative control
         run: |
           set -euo pipefail
           mkdir -p regression
           (cd evidence && sha256sum -c SHA256SUMS)
-          docker run --rm --network bridge -v "$PWD/evidence:/evidence:ro" -v "$PWD/regression:/out" debian:trixie bash -s <<'SH'
+          docker run --rm -i --network bridge -v "$PWD/evidence:/evidence:ro" -v "$PWD/regression:/out" debian:trixie bash -s <<'SH'
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -o APT::Update::Error-Mode=any
@@ -174,7 +192,7 @@ jobs:
           mkdir -p /work/candidate /work/base
           cd /work
           cp /evidence/libxml2_*+aio1.dsc /evidence/libxml2_*.tar.xz .
-          dpkg-source -x --no-check "libxml2_${version}+aio1.dsc" src
+          dpkg-source -x "libxml2_${version}+aio1.dsc" src
           cmp src/debian/patches/aio-cve-2026-6653.patch /evidence/ubuntu-backport.patch
           dpkg-deb -x "/evidence/libxml2_${version}+aio1_amd64.deb" candidate
           dpkg-deb -x "/evidence/libxml2-dev_${version}+aio1_amd64.deb" candidate
