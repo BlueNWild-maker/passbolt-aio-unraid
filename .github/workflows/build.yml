@@ -351,4 +351,6 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Alert on new actionable stable security risks and expiring exceptions
-        run: python3 security/published_monitor.py trivy-published.json security/exceptions.json | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -euo pipefail
+          python3 security/published_monitor.py trivy-published.json security/exceptions.json | tee -a "$GITHUB_STEP_SUMMARY"
