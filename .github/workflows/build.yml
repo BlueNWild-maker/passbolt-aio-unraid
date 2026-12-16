@@ -30,6 +30,7 @@ jobs:
     outputs:
       candidate: ${{ steps.build.outputs.candidate }}
       release_allowed: ${{ steps.security_decision.outputs.release_allowed }}
+      source_manifest: ${{ steps.source_audit.outputs.manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Static validation
@@ -213,6 +214,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Collect exact source and license audit evidence
+        id: source_audit
         if: ${{ steps.security_decision.outputs.release_allowed == 'true' }}
         run: |
           set -euo pipefail
@@ -237,13 +239,29 @@ jobs:
           awk -F '\t' '$5=="installed" {print $3 "\t" $4}' /audit/packages.tsv | sort -u > /audit/source-packages.tsv
           : > /audit/source-uris.txt
           : > /audit/source-missing.tsv
-          while IFS=
+          while IFS=$'\t' read -r pkg version; do
+            if ! apt-get source --print-uris --download-only "$pkg=$version" >> /audit/source-uris.txt 2>> /audit/source-errors.log; then
+              printf '%s\t%s\n' "$pkg" "$version" >> /audit/source-missing.tsv
+            fi
+          done < /audit/source-packages.tsv
+          SH
+          manifest=$(cat source-audit/upstream-image.txt source-audit/packages.tsv | sha256sum | cut -d' ' -f1)
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$manifest" > source-audit/manifest.sha256
+      - name: Upload source and license audit evidence
+        if: ${{ always() && hashFiles('source-audit/packages.tsv') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: source-license-audit
+          path: source-audit/
+          if-no-files-found: error
+      - name: Save tested image
         if: >-
-          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == steps.source_audit.outputs.manifest) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == steps.source_audit.outputs.manifest)) && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: >-
-          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == steps.source_audit.outputs.manifest) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == steps.source_audit.outputs.manifest)) && steps.security_decision.outputs.release_allowed == 'true' }}
         with:
           name: tested-image
           path: candidate.tar.gz
@@ -251,7 +269,7 @@ jobs:
   stable:
     needs: test
     if: >-
-      ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && needs.test.outputs.release_allowed == 'true' }}
+      ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == needs.test.outputs.source_manifest) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha && vars.SOURCE_COMPLIANCE_APPROVED_MANIFEST == needs.test.outputs.source_manifest)) && needs.test.outputs.release_allowed == 'true' }}
     environment: release
     runs-on: ubuntu-latest
     permissions:
@@ -293,59 +311,4 @@ jobs:
           tar -czf release-evidence.tar.gz release-evidence
           gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Passbolt AIO $version" --notes "Unofficial AIO distribution. Includes documented inherited upstream vulnerabilities; no claim that all CVEs are fixed. See SECURITY.md and corresponding source compliance information." release-evidence.tar.gz
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:latest"
-\t' read -r pkg version; do
-            if ! apt-get source --print-uris --download-only "$pkg=$version" >> /audit/source-uris.txt 2>> /audit/source-errors.log; then
-              printf '%s\t%s\n' "$pkg" "$version" >> /audit/source-missing.tsv
-            fi
-          done < /audit/source-packages.tsv
-          SH
-      - name: Upload source and license audit evidence
-        if: ${{ always() && hashFiles('source-audit/packages.tsv') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: source-license-audit
-          path: source-audit/
-          if-no-files-found: error
-      - name: Save tested image
-        if: >-
-          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && steps.security_decision.outputs.release_allowed == 'true' }}
-        run: docker save passbolt-aio:test | gzip > candidate.tar.gz
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: >-
-          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && steps.security_decision.outputs.release_allowed == 'true' }}
-        with:
-          name: tested-image
-          path: candidate.tar.gz
-          retention-days: 2
-  stable:
-    needs: test
-    if: >-
-      ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha) || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1' && vars.ENABLE_PUBLICATION == 'true' && vars.SOURCE_COMPLIANCE_APPROVED_SHA == github.sha)) && needs.test.outputs.release_allowed == 'true' }}
-    environment: release
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      contents: read
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: tested-image
-      - name: Publish exactly the tested image
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_VERSION: ${{ github.event_name == 'push' && '1.1.1' || vars.RELEASE_VERSION }}
-        run: |
-          set -euo pipefail
-          gzip -dc candidate.tar.gz | docker load
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          version="$RELEASE_VERSION"
-          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo "Version already exists; refusing overwrite"; exit 1; fi
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.0.0 && "$version" != 1.1.0 ]]
-          docker tag passbolt-aio:test "$image:$version"
-          docker tag passbolt-aio:test "$image:latest"
-          docker tag passbolt-aio:test "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker push "$image:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker push "$image:$version"
           docker push "$image:latest"
