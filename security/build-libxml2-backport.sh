@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+# Experimental builder only; never publish its output before independent review.
+version='2.12.7+dfsg+really2.9.14-2.1+deb13u3'
+commit=463bbeeca1805b5c4828f50d0fefc4eebaf620df
+export DEBIAN_FRONTEND=noninteractive
+printf '%s\n' 'deb-src https://deb.debian.org/debian trixie main' 'deb-src https://deb.debian.org/debian-security trixie-security main' 'deb-src https://deb.debian.org/debian trixie-updates main' > /etc/apt/sources.list.d/aio-source.list
+apt-get update -o APT::Update::Error-Mode=any
+apt-get install -y --no-install-recommends build-essential devscripts quilt ca-certificates curl binutils
+apt-get build-dep -y "libxml2=$version"
+mkdir -p /work /evidence
+cd /work
+apt-get source "libxml2=$version"
+src=$(find . -maxdepth 1 -type d -name 'libxml2-*' -print -quit)
+test -n "$src"
+curl --fail --show-error --silent --location --proto '=https' "https://gitlab.gnome.org/GNOME/libxml2/-/commit/$commit.patch" -o /evidence/upstream.patch
+grep -F "$commit" /evidence/upstream.patch
+cd "$src"
+# Reject fuzzy or partial application. Adaptation, if needed, requires review.
+patch --dry-run --batch --forward --fuzz=0 -p1 < /evidence/upstream.patch
+mkdir -p debian/patches
+cp /evidence/upstream.patch debian/patches/aio-cve-2026-6653.patch
+printf '%s\n' aio-cve-2026-6653.patch >> debian/patches/series
+QUILT_PATCHES=debian/patches quilt push -a
+DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio1" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'
+dpkg-buildpackage -us -uc -b
+cd /work
+cp ./*.deb /evidence/
+sha256sum /evidence/*.deb /evidence/upstream.patch > /evidence/SHA256SUMS
