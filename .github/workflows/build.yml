@@ -67,6 +67,8 @@ jobs:
           docker run --rm --network none -e AIO_REQUIRE_ENCRYPTED_BACKUP=true -e "AIO_BACKUP_AGE_RECIPIENT=$recipient" --entrypoint bash "$image" -c 'source /usr/local/lib/aio/common.sh; validate_backup_policy'
       - name: Smoke test
         run: bash tests/smoke.sh passbolt-aio:test
+      - name: Reverse proxy isolation test
+        run: bash tests/proxy.sh passbolt-aio:test
       - name: Migration test from last published stable (if configured)
         env:
           PREVIOUS: ${{ vars.PREVIOUS_STABLE_IMAGE }}

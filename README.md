@@ -33,3 +33,7 @@ Restore into a **new empty appdata** directory only, with the old container stop
 ## License
 
 MIT wrapper; upstream AGPL-3.0 and other component licenses apply. See NOTICE. Not affiliated with Passbolt SA.
+
+## Reverse proxy (1.1.0, pending validation)
+
+Use only after 1.1.0 is released. Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the fixed IPv4 address of Nginx Proxy Manager. Use a dedicated Docker network, publish no Passbolt host ports, and configure NPM to forward HTTP to container port 8080. Require trusted HTTPS at NPM. Do not mount TLS files into Passbolt. The HTTPS origin and age recipient remain mandatory. Default `direct` mode is unchanged. Never use plaintext backend traffic across untrusted networks or hosts.

@@ -6,6 +6,8 @@ validate_backup_policy
 [[ ${AIO_BACKUP_INTERVAL:-} =~ ^[0-9]{1,8}$ ]] || fail 'Invalid backup interval'
 [[ ${AIO_BACKUP_RETENTION:-} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid backup retention'
 export PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_FULLBASEURL_ENFORCE=true
+source /usr/local/lib/aio/transport.sh
+configure_transport
 mountpoint -q /config || fail 'Mount persistent /config'
 mountpoint -q /etc/passbolt/gpg || fail 'Mount persistent /etc/passbolt/gpg'
 mountpoint -q /etc/passbolt/jwt || fail 'Mount persistent /etc/passbolt/jwt'

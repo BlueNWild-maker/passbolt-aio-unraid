@@ -26,3 +26,7 @@ Recovery Kit separat sichern, Einladungsdatei entfernen und SMTP konfigurieren. 
 Alle drei persistenten Mounts beibehalten. Verschlüsselte Backups täglich und vor Neustarts; age-Privatschlüssel extern verwahren, Archive extern kopieren. Manuell: `docker exec Passbolt-AIO passbolt-backup`. Updates über die Docker-GUI nach Prüfung der [Sicherheitshinweise](SECURITY.md). [Restore-Anleitung](README.md#backup-and-updates) beachten.
 
 MIT-Wrapper; Passbolt AGPL-3.0. [Lizenzhinweise](NOTICE).
+
+## Reverse Proxy (1.1.0, in Prüfung)
+
+Erst nach Veröffentlichung von 1.1.0 verwenden. `AIO_TRANSPORT=proxy`, `AIO_TRUSTED_PROXY_IP` auf die feste IPv4-Adresse des Nginx Proxy Managers setzen. Beide Container in ein dediziertes Docker-Netz aufnehmen. Keine Host-Portfreigabe für Passbolt; im NPM HTTP zum Container auf Port 8080 konfigurieren, öffentliches HTTPS mit gültigem Zertifikat erzwingen. Keine TLS-Dateien an Passbolt mounten. HTTPS-URL und age-Empfänger bleiben Pflicht. Standardmodus `direct` bleibt unverändert. Kein unverschlüsseltes Backend über fremde Hosts oder ungeschützte Netze.

@@ -51,7 +51,7 @@ RUN chmod 0755 /usr/local/lib/aio/*.sh \
     && ln -s /usr/local/lib/aio/backup.sh /usr/local/bin/passbolt-backup
 ENV PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_PROXIES_ACTIVE=false \
     PASSBOLT_SECURITY_FULLBASEURL_ENFORCE=true AIO_BACKUP_INTERVAL=86400 AIO_BACKUP_RETENTION=30
-EXPOSE 443
+EXPOSE 443 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=5 CMD ["/usr/local/lib/aio/health.sh"]
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/bin/tini","--","/usr/local/lib/aio/start.sh"]
