@@ -14,8 +14,8 @@ on:
         description: 'Save the exact security-eligible image as a local test artifact, without publishing'
         type: boolean
         default: false
-      release_stable:
-        description: 'Publish reviewed image (requires release environment approval)'
+      prepare_release:
+        description: 'Preserve the tested image and provenance for separate release review'
         type: boolean
         default: false
 permissions:
@@ -25,7 +25,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: ${{ github.event_name != 'push' || github.event.head_commit.message != 'Promote tested 1.1.1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -257,7 +256,7 @@ jobs:
           path: source-audit/
           if-no-files-found: error
       - name: Preserve exact tested release candidate
-        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && ((github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1') || (github.event_name == 'workflow_dispatch' && (inputs.release_stable || inputs.local_test))) }}
+        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (github.event_name == 'workflow_dispatch' && inputs.prepare_release) }}
         run: |
           set -euo pipefail
           docker save passbolt-aio:test | gzip -1 > candidate.tar.gz
@@ -266,7 +265,7 @@ jobs:
           cp source-audit/manifest.sha256 candidate-manifest.txt
           sha256sum candidate.tar.gz candidate-image-id.txt candidate-commit.txt candidate-manifest.txt > candidate-SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && ((github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.1') || (github.event_name == 'workflow_dispatch' && (inputs.release_stable || inputs.local_test))) }}
+        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (github.event_name == 'workflow_dispatch' && inputs.prepare_release) }}
         with:
           name: tested-image
           path: |

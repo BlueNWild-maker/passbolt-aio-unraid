@@ -1,14 +1,20 @@
-# 1.1.1 one-time release authorization and source review
+# Release 1.1.1 — publication and source record
 
-Owner explicitly requested publication using the automatic commit-triggered mechanism after reviewing the remaining source evidence and the security results. This authorization applies only to the exact candidate and source archive below, and is not a general waiver or a legal certification.
+Published 2026-12-16 on GHCR. [Successful promotion and verification](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49878874801).
 
-- Tested commit: 29eeb1985d835ea1ddaccdae4320ba40a33e10d2; candidate run 49874131700, image artifact 17035691412; successful security gate, zero new/worsened or fixable HIGH/CRITICAL blockers.
-- Source run 49877229490, commit ada6ebe58da2c19b852dffad160e6c86ae0b7651, consolidated artifact 17036536741, exact package manifest e4535e485b840aa6e1153d9b58fb4388b1352e5c8b565f907ca3e8f3ca470b70.
-- Distribution sources: 532 authenticated, hash-verified files; API v5.19.0, packaging 5.19.0 CE, styleguide v5.19.1, OpenPGP v5.11.3, actual shipped PHP vendor source and lockfiles. 102 installed production PHP dependencies match the official lockfile and 32 shipped JS/CSS files match the API tree. Upstream package-source lookup returned no deb-src source index for passbolt-ce-server. The separate Git sources and packaging evidence are provided instead; this does not prove a reproducible Debian package or constitute independent legal certification. The archive retains the audit records and references. Publish those files alongside the tested wrapper source, retain them publicly and remedy any subsequently identified omissions.
-- Security: see SECURITY.md at the tested commit. Public trusted HTTPS supported; inherited libxml2 residual risk remains documented and exact acceptance expires 2027-01-15.
-- Existing versions must not be overwritten. Release environment protections remain in effect. Publish source evidence before making the binary available. Verify anonymous pull and exact image ID before advancing latest.
-- No changes to the previously tested container or its configuration. This commit changes release orchestration only.
+| Tag | Registry manifest digest |
+| --- | --- |
+| 1.1.1, latest at publication | sha256:d29690d277aac3f867bd16f1c2294a42ff8e1aeda9c55cdb2938145623c72a5e |
+| 1.1.1-source | sha256:a487dcaea164143d0be31966a160de7b4b536c0906439f95216fd2ee93ab99b1 |
 
-## Registry delivery
+The promotion verified anonymous source access and checksums before publishing the binary, then confirmed anonymous image access and the exact tested image identity. Prior version tags were not overwritten. GitHub Releases metadata could not be created (HTTP 403); distribution is through the public container registry.
 
-The initial promotion failed at GitHub Releases creation with HTTP 403 despite Contents: write. No release or binary was created by that attempt. The source archive and evidence will instead be delivered through the same public GHCR package at the dedicated, non-runnable `1.1.1-source` tag. The workflow verifies an anonymous pull and source checksums before publishing `1.1.1`, and checks the exact tested image ID before updating `latest`. GitHub Releases metadata remains a separate unavailable action; no permission controls are removed.
+## Provenance
+
+- Tested wrapper commit: `29eeb1985d835ea1ddaccdae4320ba40a33e10d2`; [candidate build](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49874131700), artifact 17035691412.
+- [Consolidated source audit](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49877229490), commit `ada6ebe58da2c19b852dffad160e6c86ae0b7651`, artifact 17036536741, package manifest `e4535e485b840aa6e1153d9b58fb4388b1352e5c8b565f907ca3e8f3ca470b70`.
+- One-time release workflow: [archived workflow at publishing commit](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/82138d767686e2a0901380bcc343c6fe83870c70/.github/workflows/promote.yml).
+- 532 authenticated, hash-verified distribution source files; API v5.19.0, packaging 5.19.0 CE, styleguide v5.19.1, OpenPGP v5.11.3, shipped PHP vendor sources and lockfiles. 102 installed production PHP dependencies match the API lockfile; all 32 compared JS/CSS assets match the API tree.
+- The upstream APT source index for passbolt-ce-server was unavailable. Separate matching Git sources and packaging evidence are included; this is not proof of a reproducible Debian package or independent legal certification. Retain the source archive publicly and remedy any identified source omissions.
+
+[Security findings and residual risks](../SECURITY.md) · [License notices and source retrieval](../NOTICE)

@@ -16,11 +16,11 @@ https://www.gnu.org/licenses/agpl-3.0.html
 VERSION 1.1.1 — SOURCE ARCHIVE
 
 The dedicated registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
-is intended to distribute archived upstream and exact tested wrapper sources,
+distributes archived upstream and exact tested wrapper sources,
 package/license inventories and release evidence alongside the binary.
 It is an archive image, not a runnable application.
 
-After publication, retrieve and verify the archive with Docker:
+Retrieve and verify the public archive with Docker:
 
   docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source
   cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.1.1-source /not-executed)
