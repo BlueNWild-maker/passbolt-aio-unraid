@@ -8,4 +8,4 @@ Publication is a separate, reviewed operation: use only the successful saved can
 
 A scheduled maintenance agent can review eligible candidates and complete routine publications under the existing owner authorization. An unresolved source gap, incompatible migration, changed/expired critical acceptance, or other substantive blocker requires maintainer review. No automatic extension of exceptions. The workflow and agent are independent of any individual Unraid installation; no direct server changes are made.
 
-Community Applications submission was automatically approved on 2026-12-16. The catalog entry becomes visible after the next CA build.
+Community Applications approved the submission on 2026-12-16. Community Applications is the primary installation channel. Keep the canonical Unraid XML template and developer profile available and valid; manual template installation is a fallback.

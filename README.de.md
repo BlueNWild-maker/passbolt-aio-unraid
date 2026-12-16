@@ -1,21 +1,38 @@
 # Passbolt CE AIO für Unraid
 
-Inoffizielles Passbolt CE mit integrierter MariaDB, automatischen verschlüsselten Backups und nativem Unraid-Docker-Template. Kein separater Datenbankcontainer oder Docker Compose erforderlich. AMD64 (x86-64).
+Inoffizielles Passbolt CE mit integrierter MariaDB, automatischen verschlüsselten Backups und direkter Installation über Unraid Community Applications. Kein separater Datenbankcontainer oder Docker Compose erforderlich. AMD64 (x86-64).
 
-**Stabile Version: 1.1.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+**Community Applications** · **Stabile Version: 1.1.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
 [English](README.md) · [Sicherheit](SECURITY.md) · [Lizenzen und Quellen](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
 ## Installation
 
-Die Einreichung für Community Applications ist genehmigt. Sobald der Eintrag im Apps-Tab sichtbar ist, nach **Passbolt-AIO** suchen. Alternativ ist weiterhin die manuelle Installation möglich:
+### Community Applications (empfohlen)
+
+1. In Unraid den Tab **Apps** öffnen.
+2. Nach **Passbolt-AIO** suchen (BlueN.Wild's Repository).
+3. Auf **Install** klicken und das Template wie nachfolgend beschrieben konfigurieren.
+
+Falls die App nicht angezeigt wird, Community Applications aktualisieren.
+
+<details>
+<summary>Alternative: manuelle Template-Installation</summary>
+
+Im Unraid-Terminal ausführen:
 
 ```sh
 mkdir -p /boot/config/plugins/dockerMan/templates-user
 curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ```
 
-Unter **Docker → Add Container → Passbolt-AIO** die endgültige HTTPS-Adresse (ohne abschließenden Schrägstrich), persistenten Pfade, Admin-E-Mail und den öffentlichen age-Schlüssel eintragen. Einen der folgenden Betriebsmodi wählen. MariaDB und die Unraid-Verwaltungsoberfläche nicht öffentlich freigeben. Öffentlicher HTTPS-Betrieb wird unterstützt; VPN ist optional. Für öffentliche Installationen mindestens Version 1.1.1 verwenden.
+Unter **Docker → Add Container → Passbolt-AIO** das Template auswählen.
+
+</details>
+
+### Konfiguration
+
+Die endgültige HTTPS-Adresse (ohne abschließenden Schrägstrich), persistenten Pfade, Admin-E-Mail und den öffentlichen age-Schlüssel eintragen. Einen der folgenden Betriebsmodi wählen. MariaDB und die Unraid-Verwaltungsoberfläche nicht öffentlich freigeben. Öffentlicher HTTPS-Betrieb wird unterstützt; VPN ist optional. Für öffentliche Installationen mindestens Version 1.1.1 verwenden.
 
 ### Verschlüsselte Backups
 

@@ -1,21 +1,38 @@
 # Passbolt CE AIO for Unraid
 
-Unofficial Passbolt CE with integrated MariaDB, automated encrypted backups and a native Unraid Docker template. No separate database container or Compose required. AMD64 (x86-64).
+Unofficial Passbolt CE with integrated MariaDB, automated encrypted backups and native installation through Unraid Community Applications. No separate database container or Compose required. AMD64 (x86-64).
 
-**Stable release: 1.1.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+**Community Applications** · **Stable release: 1.1.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
 [Deutsch](README.de.md) · [Security](SECURITY.md) · [Licenses and sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
 ## Installation
 
-The Community Applications submission is approved. Once visible in the Apps tab, search for **Passbolt-AIO**. Manual installation remains available:
+### Community Applications (recommended)
+
+1. Open the **Apps** tab in Unraid.
+2. Search for **Passbolt-AIO** (BlueN.Wild's Repository).
+3. Click **Install** and configure the template as described below.
+
+If the app is not shown, refresh Community Applications.
+
+<details>
+<summary>Alternative: manual template installation</summary>
+
+Run on the Unraid terminal:
 
 ```sh
 mkdir -p /boot/config/plugins/dockerMan/templates-user
 curl -fL https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml -o /boot/config/plugins/dockerMan/templates-user/my-Passbolt-AIO.xml
 ```
 
-Open **Docker → Add Container → Passbolt-AIO**. Configure the final HTTPS URL (no trailing slash), persistent paths, initial administrator email and backup age recipient. Select one transport mode below. Do not expose MariaDB or the Unraid management interface. Public HTTPS is supported; VPN is optional. Use 1.1.1 or later for public deployments.
+Open **Docker → Add Container → Passbolt-AIO**.
+
+</details>
+
+### Configuration
+
+Configure the final HTTPS URL (no trailing slash), persistent paths, initial administrator email and backup age recipient. Select one transport mode below. Do not expose MariaDB or the Unraid management interface. Public HTTPS is supported; VPN is optional. Use 1.1.1 or later for public deployments.
 
 ### Encrypted backups
 
