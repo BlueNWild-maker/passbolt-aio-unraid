@@ -14,6 +14,8 @@ Earlier release 1.0.0 retains its original private LAN/VPN guidance: [original C
 
 ## Maintenance
 
+[Automated maintenance and release rules](security/MAINTENANCE.md).
+
 Use the exact upstream digest as baseline, apply signed distribution updates, and keep complete scanner reports. Block new, worsened or fixable HIGH/CRITICAL findings. Inherited findings must remain disclosed; inherited critical risks require exact time-limited review. No blanket exclusions. Prefer official distribution fixes over custom library forks. Review source obligations, functionality and restore tests before each publication; retain versioned sources and never overwrite existing release tags. Verify public source access and the exact binary before advancing `latest`.
 
 Install security updates promptly. Follow [upstream HTTPS guidance](https://www.passbolt.com/docs/hosting/tls/ce/docker-auto/). Test recovery on your own Unraid server. Consider rate limiting and network access controls.

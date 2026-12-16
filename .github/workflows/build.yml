@@ -26,13 +26,15 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       candidate: ${{ steps.build.outputs.candidate }}
       release_allowed: ${{ steps.security_decision.outputs.release_allowed }}
       source_manifest: ${{ steps.source_audit.outputs.manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - name: Static validation
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
@@ -71,12 +73,42 @@ jobs:
         run: bash tests/smoke.sh passbolt-aio:test
       - name: Reverse proxy isolation test
         run: bash tests/proxy.sh passbolt-aio:test
-      - name: Migration test from last published stable (if configured)
-        env:
-          PREVIOUS: ${{ vars.PREVIOUS_STABLE_IMAGE }}
-        if: ${{ vars.PREVIOUS_STABLE_IMAGE != '' }}
+      - name: Resolve current stable and compare candidate
+        id: changes
         run: |
-          docker pull "$PREVIOUS"
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          digest=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          stable="$image@$digest"
+          docker pull --platform linux/amd64 "$stable"
+          printf '%s\n' "$stable" > previous-stable.txt
+          echo "previous=$stable" >> "$GITHUB_OUTPUT"
+          # Compare the exact package inventory, upstream digest and runtime wrapper tree.
+          # Build timestamps and documentation commits alone must not trigger a new release.
+          fmt='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n'
+          docker run --rm --network none --entrypoint dpkg-query "$stable" -W -f="$fmt" | sort > stable-packages.tsv
+          docker run --rm --network none --entrypoint dpkg-query passbolt-aio:test -W -f="$fmt" | sort > candidate-packages.tsv
+          old_base=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.base.name"}}' "$stable")
+          new_base=$(cat upstream-image.txt)
+          old_commit=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$stable")
+          if [[ "$old_base" == "$new_base" && "$old_commit" =~ ^[0-9a-f]{40}$ ]] &&
+             cmp -s stable-packages.tsv candidate-packages.tsv &&
+             git cat-file -e "$old_commit^{commit}" &&
+             git diff --quiet "$old_commit" "$GITHUB_SHA" -- Dockerfile docker/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo 'No runtime or package update compared with the current stable image.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo 'New candidate: upstream, package inventory or runtime wrapper differs from stable.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'Previous stable: %s\n' "$stable" >> "$GITHUB_STEP_SUMMARY"
+      - name: Mandatory migration from the exact published stable
+        env:
+          PREVIOUS: ${{ steps.changes.outputs.previous }}
+        if: ${{ steps.changes.outputs.changed == 'true' || inputs.prepare_release }}
+        run: |
+          set -euo pipefail
           PREVIOUS_IMAGE="$PREVIOUS" bash tests/smoke.sh passbolt-aio:test
       - name: Scan exact upstream Passbolt baseline
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -215,11 +247,11 @@ jobs:
           if-no-files-found: error
       - name: Collect exact source and license audit evidence
         id: source_audit
-        if: ${{ steps.security_decision.outputs.release_allowed == 'true' }}
+        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && (steps.changes.outputs.changed == 'true' || inputs.prepare_release) }}
         run: |
           set -euo pipefail
           mkdir -p source-audit
-          cp upstream-image.txt source-audit/
+          cp upstream-image.txt previous-stable.txt source-audit/
           printf '%s\n' "$GITHUB_SHA" > source-audit/wrapper-commit.txt
           docker image inspect passbolt-aio:test > source-audit/image-inspect.json
           docker run --rm --network none --entrypoint dpkg-query passbolt-aio:test -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' > source-audit/packages.tsv
@@ -229,7 +261,7 @@ jobs:
           set -euo pipefail
           for f in /etc/apt/sources.list.d/*.sources; do
             test -f "$f" || continue
-            sed -i -E '/^Types: deb$/s/$/ deb-src/' "$f"
+            sed -i -E 's/^Types:[[:space:]]*deb[[:space:]]*$/Types: deb deb-src/' "$f"
           done
           for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
             test -f "$f" || continue
@@ -256,16 +288,17 @@ jobs:
           path: source-audit/
           if-no-files-found: error
       - name: Preserve exact tested release candidate
-        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (github.event_name == 'workflow_dispatch' && inputs.prepare_release) }}
+        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (steps.changes.outputs.changed == 'true' || inputs.prepare_release) }}
         run: |
           set -euo pipefail
           docker save passbolt-aio:test | gzip -1 > candidate.tar.gz
           docker image inspect -f '{{.Id}}' passbolt-aio:test > candidate-image-id.txt
           printf '%s\n' "$GITHUB_SHA" > candidate-commit.txt
           cp source-audit/manifest.sha256 candidate-manifest.txt
-          sha256sum candidate.tar.gz candidate-image-id.txt candidate-commit.txt candidate-manifest.txt > candidate-SHA256SUMS
+          cp previous-stable.txt candidate-previous-stable.txt
+          sha256sum candidate.tar.gz candidate-image-id.txt candidate-commit.txt candidate-manifest.txt candidate-previous-stable.txt > candidate-SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (github.event_name == 'workflow_dispatch' && inputs.prepare_release) }}
+        if: ${{ steps.security_decision.outputs.release_allowed == 'true' && steps.source_audit.outputs.manifest != '' && (steps.changes.outputs.changed == 'true' || inputs.prepare_release) }}
         with:
           name: tested-image
           path: |
@@ -273,8 +306,49 @@ jobs:
             candidate-image-id.txt
             candidate-commit.txt
             candidate-manifest.txt
+            candidate-previous-stable.txt
             candidate-SHA256SUMS
           compression-level: 0
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: error
 
+      - name: Fail maintenance run if publication is blocked
+        if: ${{ always() && steps.security_decision.outputs.release_allowed == 'false' }}
+        run: |
+          echo '::error title=Release blocked::Candidate security findings require review. Stable is unchanged.'
+          exit 1
+  published-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Pull current public stable by digest
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          digest=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull --platform linux/amd64 "$image@$digest"
+          docker tag "$image@$digest" passbolt-aio:published
+          printf '%s@%s\n' "$image" "$digest" > published-image.txt
+      - name: Scan the actually published image using current vulnerability data
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: passbolt-aio:published
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: trivy-published.json
+          scanners: vuln
+      - name: Preserve stable scan before evaluating alerts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: published-security-report
+          path: |
+            published-image.txt
+            trivy-published.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Alert on new actionable stable security risks and expiring exceptions
+        run: python3 security/published_monitor.py trivy-published.json security/exceptions.json | tee -a "$GITHUB_STEP_SUMMARY"

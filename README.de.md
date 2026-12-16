@@ -8,7 +8,7 @@ Inoffizielles Passbolt CE mit integrierter MariaDB, automatischen verschlüsselt
 
 ## Installation
 
-Die Freigabe für Community Applications steht noch aus. Bis dahin das Template über das Unraid-Terminal installieren:
+Die Einreichung für Community Applications ist genehmigt. Sobald der Eintrag im Apps-Tab sichtbar ist, nach **Passbolt-AIO** suchen. Alternativ ist weiterhin die manuelle Installation möglich:
 
 ```sh
 mkdir -p /boot/config/plugins/dockerMan/templates-user
