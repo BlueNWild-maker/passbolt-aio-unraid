@@ -38,6 +38,35 @@ jobs:
         run: |
           mkdir -p evidence
           docker run --rm -v "$PWD/security:/input:ro" -v "$PWD/evidence:/evidence" debian:trixie bash /input/build-libxml2-backport.sh
+      - name: Compare original and patched library ABI and package metadata
+        run: |
+          docker run --rm -v "$PWD/evidence:/evidence" debian:trixie bash -euc '
+            version="2.12.7+dfsg+really2.9.14-2.1+deb13u3"
+            apt-get update -o APT::Update::Error-Mode=any
+            apt-get install -y --no-install-recommends binutils
+            mkdir -p /work/base /work/candidate
+            cd /work
+            apt-get download "libxml2=$version"
+            base=$(find . -maxdepth 1 -name "libxml2_*.deb" -print -quit)
+            candidate="/evidence/libxml2_${version}+aio1_amd64.deb"
+            test -s "$base" && test -s "$candidate"
+            for field in Package Architecture Depends Pre-Depends Breaks Conflicts Replaces Provides; do
+              dpkg-deb -f "$base" "$field" > "/work/base/$field"
+              dpkg-deb -f "$candidate" "$field" > "/work/candidate/$field"
+            done
+            diff -ru /work/base /work/candidate | tee /evidence/package-metadata.diff
+            dpkg-deb -x "$base" /work/base
+            dpkg-deb -x "$candidate" /work/candidate
+            for kind in base candidate; do
+              lib=$(find "/work/$kind" -type f -name "libxml2.so.2.*" -print -quit)
+              test -n "$lib"
+              readelf -d "$lib" | grep SONAME | sed "s/^[[:space:]]*//" > "/evidence/$kind-soname.txt"
+              nm -D --defined-only --format=posix "$lib" | awk "{print \$1, \$2}" | LC_ALL=C sort > "/evidence/$kind-symbols.txt"
+            done
+            diff -u /evidence/base-soname.txt /evidence/candidate-soname.txt
+            diff -u /evidence/base-symbols.txt /evidence/candidate-symbols.txt
+            echo "SONAME and exported symbol comparison passed" | tee /evidence/abi-summary.txt
+          '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
