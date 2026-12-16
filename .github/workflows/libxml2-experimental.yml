@@ -67,6 +67,31 @@ jobs:
             diff -u /evidence/base-symbols.txt /evidence/candidate-symbols.txt
             echo "SONAME and exported symbol comparison passed" | tee /evidence/abi-summary.txt
           '
+      - name: Build private runtime candidate and run integration tests
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum -c SHA256SUMS)
+          base=passbolt/passbolt:5.19.0-1-ce
+          digest=$(docker buildx imagetools inspect "$base" | awk '$1=="Digest:" && !seen++ {print $2}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker build --platform linux/amd64 --build-arg "PASSBOLT_BASE=$base@$digest" -t passbolt-aio:baseline .
+          mkdir -p /tmp/aio-candidate
+          cp evidence/libxml2_*+aio1_amd64.deb /tmp/aio-candidate/
+          printf '%s\n' 'FROM passbolt-aio:baseline' 'COPY *.deb /tmp/aio-libxml2/' 'RUN dpkg -i /tmp/aio-libxml2/*.deb && apt-get check && rm -rf /tmp/aio-libxml2' > /tmp/aio-candidate/Dockerfile
+          docker build --platform linux/amd64 -t passbolt-aio:test /tmp/aio-candidate
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -euc 'dpkg-query -W libxml2; test "$(dpkg-query -W -f="\${Version}" libxml2)" = "2.12.7+dfsg+really2.9.14-2.1+deb13u3+aio1"; php -r "exit(simplexml_load_string(\"<root>ok</root>\") === false ? 1 : 0);"'
+          bash tests/smoke.sh passbolt-aio:test
+          bash tests/proxy.sh passbolt-aio:test
+      - name: Scan private candidate without suppressing findings
+        if: ${{ always() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: passbolt-aio:test
+          ignore-unfixed: false
+          exit-code: '0'
+          format: json
+          output: evidence/trivy-candidate.json
+          scanners: vuln
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
