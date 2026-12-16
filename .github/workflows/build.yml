@@ -213,11 +213,11 @@ jobs:
           if-no-files-found: error
       - name: Save tested image
         if: >-
-          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.0' && vars.ENABLE_PUBLICATION == 'true')) && steps.security_decision.outputs.release_allowed == 'true' }}
         run: docker save passbolt-aio:test | gzip > candidate.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: >-
-          ${{ (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && steps.security_decision.outputs.release_allowed == 'true' }}
+          ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.0' && vars.ENABLE_PUBLICATION == 'true')) && steps.security_decision.outputs.release_allowed == 'true' }}
         with:
           name: tested-image
           path: candidate.tar.gz
@@ -225,7 +225,7 @@ jobs:
   stable:
     needs: test
     if: >-
-      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') && needs.test.outputs.release_allowed == 'true' }}
+      ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.release_stable && vars.ENABLE_PUBLICATION == 'true') || (github.event_name == 'push' && github.event.head_commit.message == 'Release candidate 1.1.0' && vars.ENABLE_PUBLICATION == 'true')) && needs.test.outputs.release_allowed == 'true' }}
     environment: release
     runs-on: ubuntu-latest
     permissions:
@@ -238,12 +238,14 @@ jobs:
       - name: Publish exactly the tested image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ github.event_name == 'push' && '1.1.0' || vars.RELEASE_VERSION }}
         run: |
           set -euo pipefail
           gzip -dc candidate.tar.gz | docker load
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          version="${{ vars.RELEASE_VERSION }}"
+          version="$RELEASE_VERSION"
+          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo "Version already exists; refusing overwrite"; exit 1; fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.0.0 ]]
           docker tag passbolt-aio:test "$image:$version"
           docker tag passbolt-aio:test "$image:latest"

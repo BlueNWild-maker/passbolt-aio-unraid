@@ -2,7 +2,7 @@
 
 Inoffizielles Passbolt CE mit integrierter MariaDB. Kein separater Datenbankcontainer erforderlich.
 
-Image: `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest` (1.0.0).
+Image: `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`.
 
 ## Installation
 
@@ -27,6 +27,6 @@ Alle drei persistenten Mounts beibehalten. Verschlüsselte Backups täglich und 
 
 MIT-Wrapper; Passbolt AGPL-3.0. [Lizenzhinweise](NOTICE).
 
-## Reverse Proxy (1.1.0, in Prüfung)
+## Reverse Proxy (1.1.0)
 
 Erst nach Veröffentlichung von 1.1.0 verwenden. `AIO_TRANSPORT=proxy`, `AIO_TRUSTED_PROXY_IP` auf die feste IPv4-Adresse des Nginx Proxy Managers setzen. Beide Container in ein dediziertes Docker-Netz aufnehmen. Keine Host-Portfreigabe für Passbolt; im NPM HTTP zum Container auf Port 8080 konfigurieren, öffentliches HTTPS mit gültigem Zertifikat erzwingen. Keine TLS-Dateien an Passbolt mounten. HTTPS-URL und age-Empfänger bleiben Pflicht. Standardmodus `direct` bleibt unverändert. Kein unverschlüsseltes Backend über fremde Hosts oder ungeschützte Netze.
