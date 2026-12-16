@@ -22,9 +22,12 @@ curl --fail --show-error --silent --location --proto '=https' "https://gitlab.gn
 grep -F "$commit" /evidence/upstream.patch
 cd "$src"
 # Reject fuzzy or partial application. Adaptation, if needed, requires review.
-patch --dry-run --batch --forward --fuzz=0 -p1 < /evidence/upstream.patch
+test -s /evidence/ubuntu-backport.patch
+sha256sum -c /evidence/ubuntu-patch.sha256
+# Candidate adapted by Ubuntu for the same upstream 2.9.14 series; still requires independent review.
+patch --dry-run --batch --forward --fuzz=0 -p1 < /evidence/ubuntu-backport.patch
 mkdir -p debian/patches
-sed -n '/^diff --git /,$p' /evidence/upstream.patch > debian/patches/aio-cve-2026-6653.patch
+cp /evidence/ubuntu-backport.patch debian/patches/aio-cve-2026-6653.patch
 printf '%s\n' aio-cve-2026-6653.patch >> debian/patches/series
 QUILT_PATCHES=debian/patches quilt push -a
 DEBEMAIL=build@example.invalid DEBFULLNAME='AIO experimental build' dch --newversion "${version}+aio1" --distribution UNRELEASED 'Experimental upstream security backport; not release approved.'

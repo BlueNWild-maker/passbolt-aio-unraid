@@ -13,6 +13,27 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Retrieve Ubuntu security backport from signed source archive
+        run: |
+          mkdir -p evidence
+          docker run --rm -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euc '
+            sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/ubuntu.sources
+            apt-get update -o APT::Update::Error-Mode=any
+            apt-get install -y --no-install-recommends dpkg-dev ca-certificates
+            mkdir /work
+            cd /work
+            apt-get source libxml2
+            src=$(find . -maxdepth 1 -type d -name "libxml2-*" -print -quit)
+            test -n "$src"
+            version=$(dpkg-parsechangelog -l"$src/debian/changelog" -SVersion)
+            dpkg --compare-versions "$version" ge 2.9.14+dfsg-1.3ubuntu3.8
+            test -f "$src/debian/patches/CVE-2026-6653.patch"
+            cp "$src/debian/patches/CVE-2026-6653.patch" /evidence/ubuntu-backport.patch
+            cp "$src/debian/changelog" /evidence/ubuntu-changelog
+            cp ./*.dsc /evidence/
+            printf "%s\n" "$version" > /evidence/ubuntu-source-version
+            sha256sum /evidence/ubuntu-backport.patch > /evidence/ubuntu-patch.sha256
+          '
       - name: Build experimental packages
         run: |
           mkdir -p evidence
