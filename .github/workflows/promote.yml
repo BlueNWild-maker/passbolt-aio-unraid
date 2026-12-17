@@ -1,0 +1,357 @@
+name: Promote reviewed 1.3.1 without rebuilding
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/promote.yml'
+      - 'security/release-1.3.1.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: passbolt-aio-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Promote tested 1.3.1') }}
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.publication.outputs.digest }}
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    steps:
+      - name: Validate exact completed candidate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50085596517" > candidate-run.json
+          jq -e --arg sha "f8374137d521854f64d0037251624f0c0fc0b0eb" '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"' candidate-run.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-image
+          run-id: '50085596517'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: source-license-audit
+          run-id: '50085596517'
+          github-token: ${{ github.token }}
+          path: release-evidence/source-audit
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: trivy-security-report
+          run-id: '50085596517'
+          github-token: ${{ github.token }}
+          path: release-evidence
+      - name: Verify candidate and prepare fresh corresponding-source inventory
+        run: |
+          set -euo pipefail
+          sha256sum -c candidate-SHA256SUMS
+          test "$(cat candidate-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat release-evidence/source-audit/wrapper-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat release-evidence/source-audit/upstream-image.txt)" = "passbolt/passbolt:latest-ce@sha256:ee3dc28a605c4a9a08637e506cf976abec68eabd58b8c96796acd8addd78a8de"
+          cmp candidate-manifest.txt release-evidence/source-audit/manifest.sha256
+          test "$(cat release-evidence/source-audit/upstream-image.txt release-evidence/source-audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat candidate-manifest.txt)"
+          gzip -dc candidate.tar.gz | docker load
+          test "$(docker image inspect -f '{{.Id}}' passbolt-aio:test)" = "$(cat candidate-image-id.txt)"
+          test "$(docker run --rm --network none --entrypoint dpkg-query passbolt-aio:test -W -f='${Version}' passbolt-ce-server)" = "5.19.0-1"
+          mkdir -p combined/audit
+          cp -a release-evidence/source-audit/. combined/audit/
+          # Only the previously documented missing Passbolt APT source is accepted.
+          python3 - <<'PY'
+          import pathlib
+          missing = pathlib.Path("combined/audit/source-missing.tsv").read_text().splitlines()
+          assert all(line.split() == ["passbolt-ce-server", "5.19.0-1"] for line in missing), missing
+          PY
+      - name: Download and verify package source archives against authenticated APT hashes
+        run: |
+          set -euo pipefail
+          cd combined
+          test "$(cat audit/wrapper-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat audit/upstream-image.txt audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat audit/manifest.sha256)"
+          mkdir -p sources
+          python3 - <<'PY'
+          import concurrent.futures, hashlib, pathlib, shlex, urllib.parse, urllib.request, json
+          root = pathlib.Path("sources")
+          tasks = {}
+          for line in pathlib.Path("audit/source-uris.txt").read_text().splitlines():
+              if not line.startswith("'"):
+                  continue
+              url, name, size, digest = shlex.split(line)
+              algo, expected = digest.split(":", 1)
+              assert algo in {"SHA256", "SHA512"}
+              assert pathlib.PurePath(name).name == name
+              assert urllib.parse.urlsplit(url).hostname in {"deb.debian.org", "mirror.mariadb.org", "security.debian.org", "download.passbolt.com"}
+              key = (algo, expected)
+              tasks[key] = (url, name, int(size), algo, expected)
+          assert len(tasks) > 164
+          def retrieve(task):
+              url, name, size, algo, expected = task
+              folder = root / expected
+              folder.mkdir(exist_ok=True)
+              path = folder / name
+              h = hashlib.new(algo.lower())
+              n = 0
+              with urllib.request.urlopen(url.replace("http://", "https://", 1), timeout=120) as r, path.open("wb") as out:
+                  for chunk in iter(lambda: r.read(1024*1024), b""):
+                      n += len(chunk)
+                      h.update(chunk)
+                      out.write(chunk)
+              if n != size or h.hexdigest() != expected:
+                  raise ValueError(f"source hash/size mismatch: {name}")
+              return {"name": name, "size": n, "algorithm": algo, "hash": expected, "source": url, "path": str(path)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              result = list(pool.map(retrieve, tasks.values()))
+          pathlib.Path("audit/source-archive-manifest.json").write_text(json.dumps(result, indent=2))
+          print(f"Verified {len(result)} source files; {sum(x['size'] for x in result)} bytes")
+          PY
+      - name: Retrieve official signed Passbolt release evidence and source tree
+        run: |
+          set -euo pipefail
+          cd combined
+          mkdir -p passbolt-source
+          curl --fail --silent --show-error --location https://api.github.com/repos/passbolt/passbolt_api/releases/tags/v5.19.0 -o passbolt-source/release.json
+          git clone --quiet --depth 1 --branch v5.19.0 https://github.com/passbolt/passbolt_api.git passbolt-source/api
+          git -C passbolt-source/api rev-parse HEAD | tee passbolt-source/commit.txt
+          test "$(cat passbolt-source/commit.txt)" = "c77ea0a8f6b81590a3e5329045334dba3c024118"
+          git -C passbolt-source/api cat-file -p v5.19.0 > passbolt-source/tag.txt
+          git -C passbolt-source/api archive --format=tar.gz -o "$PWD/passbolt-source/api-v5.19.0.tar.gz" HEAD
+          rm -rf passbolt-source/api
+          # A tagged application tree is not by itself proof of complete corresponding source of the Debian package.
+          printf '%s\n' 'Open review: package build/install scripts, exact bundled dependencies and frontend assets; no compliance approval asserted.' > passbolt-source/REVIEW-REQUIRED.txt
+      - name: Collect exact upstream packaging, frontend and shipped dependency sources
+        run: |
+          set -euo pipefail
+          test "$(cat combined/audit/manifest.sha256)" = "$(cat candidate-manifest.txt)"
+          mkdir -p combined/passbolt-source/upstream combined/passbolt-source/package-review
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -s passbolt-ce-server; cat /usr/share/doc/passbolt-ce-server/copyright' > combined/passbolt-source/package-review/package-and-copyright.txt
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'dpkg-query -L passbolt-ce-server' > combined/passbolt-source/package-review/package-files.txt
+          export OUT="$PWD/combined/passbolt-source/upstream"
+          archive_tag() {
+            local repo=$1 tag=$2 expected=$3 name=$4 dir
+            dir=$(mktemp -d)
+            git clone --quiet --depth 1 --branch "$tag" "https://github.com/$repo.git" "$dir"
+            test "$(git -C "$dir" rev-parse "$tag")" = "$expected"
+            git -C "$dir" rev-parse HEAD > "$OUT/$name.commit.txt"
+            git -C "$dir" cat-file -p "$tag" > "$OUT/$name.tag.txt"
+            git -C "$dir" archive --format=tar.gz -o "$OUT/$name.tar.gz" HEAD
+            rm -rf "$dir"
+          }
+          archive_tag passbolt/passbolt_packaging 5.19.0-ce-all ee78d3531ff67205a2dc8c8b9cc1fefa8d91b05e packaging-5.19.0-ce
+          archive_tag passbolt/passbolt_styleguide v5.19.1 bf3916c7d10a5789785c8616f016c13aba978485 styleguide-5.19.1
+          archive_tag openpgpjs/openpgpjs v5.11.3 989af155fd3354fab72f5d31b2f3944b890e65f6 openpgp-5.11.3
+          # Actual shipped PHP dependency source and metadata, taken only from the pristine image.
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'tar -C /usr/share/php/passbolt -czf - vendor' > "$OUT/shipped-php-vendor.tar.gz"
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'cat /usr/share/php/passbolt/vendor/composer/installed.json' > "$OUT/installed-composer.json"
+          # Match the official API lockfile to installed production dependency versions/references.
+          tar -xOzf combined/passbolt-source/api-v5.19.0.tar.gz composer.lock > "$OUT/api-composer.lock"
+          tar -xOzf combined/passbolt-source/api-v5.19.0.tar.gz package-lock.json > "$OUT/api-package-lock.json"
+          python3 - <<'PY'
+          import json, pathlib
+          p=pathlib.Path("combined/passbolt-source/upstream")
+          installed=json.loads((p/"installed-composer.json").read_text())
+          locked=json.loads((p/"api-composer.lock").read_text())
+          installed=installed.get("packages",[]) if isinstance(installed,dict) else installed
+          expected={x["name"]:x for x in locked["packages"]}
+          actual={x["name"]:x for x in installed}
+          issues=[]
+          for name, row in expected.items():
+              got=actual.get(name)
+              if not got or got.get("version")!=row.get("version") or got.get("source",{}).get("reference")!=row.get("source",{}).get("reference"):
+                  issues.append(name)
+          extra=sorted(set(actual)-set(expected))
+          report={"locked":len(expected),"installed":len(actual),"mismatches":issues,"extra":extra}
+          (p/"dependency-comparison.json").write_text(json.dumps(report,indent=2))
+          print(report)
+          PY
+          # Capture installed frontend and compare shipped built assets to the immutable API tree.
+          docker run --rm --network none --entrypoint bash passbolt-aio:test -ec 'tar -C /usr/share/php/passbolt -czf - webroot/js webroot/css' > "$OUT/shipped-frontend-assets.tar.gz"
+          python3 - <<'PY'
+          import tarfile, hashlib, pathlib, json
+          p=pathlib.Path("combined/passbolt-source/upstream")
+          def files(archive):
+              with tarfile.open(archive) as t:
+                  return {m.name:hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in t.getmembers() if m.isfile() and m.name.startswith(("webroot/js/","webroot/css/"))}
+          a=files("combined/passbolt-source/api-v5.19.0.tar.gz")
+          b=files(p/"shipped-frontend-assets.tar.gz")
+          report={"matching":sum(a.get(k)==v for k,v in b.items()),"different":sorted(k for k,v in b.items() if k in a and a[k]!=v),"not_in_api_tree":sorted(set(b)-set(a))}
+          (p/"frontend-comparison.json").write_text(json.dumps(report,indent=2))
+          print(report)
+          PY
+          # Record upstream Docker provenance without modifying the tested image.
+          upstream=$(cat combined/audit/upstream-image.txt)
+          docker pull --platform linux/amd64 "$upstream"
+          docker image inspect "$upstream" > "$OUT/upstream-docker-inspect.json"
+          (cd "$OUT" && sha256sum ./* > ../upstream-SHA256SUMS)
+      - name: Verify exact candidate source coverage
+        run: |
+          set -euo pipefail
+          jq -e '.locked == 102 and .installed == 102 and .mismatches == [] and .extra == []' combined/passbolt-source/upstream/dependency-comparison.json
+          jq -e '.matching == 32 and .different == [] and .not_in_api_tree == []' combined/passbolt-source/upstream/frontend-comparison.json
+          # Record the same narrowly documented upstream APT limitation, not a blanket exception.
+          printf '%s\n' 'The previously reviewed Passbolt 5.19.0-1 APT source limitation is documented; exact tagged API, packaging, frontend and dependency source evidence is archived. No independent license certification is asserted.' > combined/passbolt-source/REVIEW-REQUIRED.txt
+          mv combined corresponding-source
+      - name: Verify reviewed source and image match; publish
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APPROVED_MANIFEST=$(cat candidate-manifest.txt)
+          [[ "$APPROVED_MANIFEST" =~ ^[0-9a-f]{64}$ ]]
+          sha256sum -c candidate-SHA256SUMS
+          test "$(cat candidate-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat candidate-manifest.txt)" = "$APPROVED_MANIFEST"
+          test "$(cat release-evidence/source-audit/upstream-image.txt)" = "passbolt/passbolt:latest-ce@sha256:ee3dc28a605c4a9a08637e506cf976abec68eabd58b8c96796acd8addd78a8de"
+          test "$(cat candidate-previous-stable.txt)" = "ghcr.io/bluenwild-maker/passbolt-aio-unraid@sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          cmp candidate-previous-stable.txt release-evidence/source-audit/previous-stable.txt
+          current=$(docker buildx imagetools inspect ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest | awk '$1=="Digest:" && !seen++ {print $2}')
+          test "$current" = "sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          test "$(cat release-evidence/source-audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          test "$(cat corresponding-source/audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          cmp release-evidence/source-audit/packages.tsv corresponding-source/audit/packages.tsv
+          cmp release-evidence/source-audit/upstream-image.txt corresponding-source/audit/upstream-image.txt
+          # Exact fresh source manifest and byte-for-byte package inventory are required.
+          test "$(cat release-evidence/source-audit/upstream-image.txt release-evidence/source-audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$APPROVED_MANIFEST"
+          test -s corresponding-source/audit/source-archive-manifest.json
+          test -s corresponding-source/passbolt-source/api-v5.19.0.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/packaging-5.19.0-ce.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/styleguide-5.19.1.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/openpgp-5.11.3.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/shipped-php-vendor.tar.gz
+          jq -e '.locked == 102 and .installed == 102 and .mismatches == [] and .extra == []' corresponding-source/passbolt-source/upstream/dependency-comparison.json
+          jq -e '.matching == 32 and .different == [] and .not_in_api_tree == []' corresponding-source/passbolt-source/upstream/frontend-comparison.json
+          (cd corresponding-source/passbolt-source/upstream && sha256sum -c ../upstream-SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("corresponding-source")
+          rows = json.loads((root / "audit/source-archive-manifest.json").read_text())
+          assert len(rows) > 164
+          assert len({(row['algorithm'], row['hash']) for row in rows}) == len(rows)
+          for row in rows:
+              p = root / row["path"]
+              assert p.is_relative_to(root) and p.stat().st_size == row["size"]
+              with p.open("rb") as f:
+                  assert hashlib.file_digest(f, row["algorithm"].lower()).hexdigest() == row["hash"]
+          print(f"{len(rows)} archived source files verified")
+          PY
+          # Publish only this pinned, successfully tested and freshly source-verified candidate.
+          # The archived review documents the absence of an upstream APT source package;
+          # do not claim independent legal certification.
+          gzip -dc candidate.tar.gz | docker load
+          # Docker's image-store ID can be an index digest rather than a config digest.
+          # Cross-check the two independent artifacts from the exact successful run,
+          # and separately verify the immutable amd64 configuration from the build log.
+          expected_id=$(cat candidate-image-id.txt)
+          audit_id=$(jq -er '.[0].Id' release-evidence/source-audit/image-inspect.json)
+          loaded_id=$(docker image inspect -f '{{.Id}}' passbolt-aio:test)
+          printf 'Recorded image ID: %s\nAudited image ID: %s\nLoaded image ID: %s\n' "$expected_id" "$audit_id" "$loaded_id"
+          [[ "$expected_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$expected_id" = "$audit_id"
+          test "$expected_id" = "$loaded_id"
+          # Inspect the saved image configuration itself, not the image-store ID.
+          python3 - <<'PY'
+          import hashlib, json, tarfile
+          expected="1029ee122a80c59da8c8e47bd554496d33d74930740ed12ae84e4ace2daa9f82"
+          with tarfile.open("candidate.tar.gz", "r:gz") as t:
+              entries=json.load(t.extractfile("manifest.json"))
+              matches=[e for e in entries if "passbolt-aio:test" in (e.get("RepoTags") or [])]
+              assert len(matches)==1, "Expected exactly one tagged image in tested archive"
+              config=t.extractfile(matches[0]["Config"]).read()
+              actual=hashlib.sha256(config).hexdigest()
+              assert actual==expected, f"Tested config digest mismatch: {actual}"
+              info=json.loads(config)
+              assert info["architecture"]=="amd64" and info["os"]=="linux"
+              assert info["config"]["Labels"]["org.opencontainers.image.revision"]=="f8374137d521854f64d0037251624f0c0fc0b0eb"
+              print("Verified exact tested amd64 configuration:",actual)
+          PY
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=1.3.1
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # GitHub Releases API returned HTTP 403 despite contents:write.
+          # Publish the source archive on the same public registry before distributing the binary.
+          # This is an independent, supported registry operation, not a bypass of release API permissions.
+          cp candidate-run.json candidate-image-id.txt candidate-commit.txt candidate-manifest.txt candidate-previous-stable.txt release-evidence/
+          gh api "repos/$GITHUB_REPOSITORY/contents/security/release-1.3.1.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-evidence/release-review.md
+          gh api "repos/$GITHUB_REPOSITORY/tarball/f8374137d521854f64d0037251624f0c0fc0b0eb" > corresponding-source/wrapper-tested-commit.tar.gz
+          mkdir source-delivery
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf source-delivery/corresponding-source.tar corresponding-source
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - release-evidence | gzip -n > source-delivery/release-evidence.tar.gz
+          cp candidate-commit.txt candidate-image-id.txt candidate-manifest.txt source-delivery/
+          printf '%s\n' 'Passbolt AIO 1.3.1: archived corresponding-source evidence and exact tested wrapper. Extract this container using docker create and docker cp; never run it. No independent license certification is asserted. See release-evidence.tar.gz for the source audit and documented upstream APT source limitation.' > source-delivery/README.txt
+          (cd source-delivery && sha256sum ./* > SHA256SUMS)
+          source_ref="$image:$version-source"
+          # Refuse to overwrite any existing version or source tag.
+          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
+          if docker manifest inspect "$source_ref" >/dev/null 2>&1; then echo 'Source version already exists; refusing overwrite'; exit 1; fi
+          tar -C source-delivery -cf - . | docker import --platform linux/amd64 --change 'LABEL org.opencontainers.image.title="Passbolt AIO 1.3.1 source archive (not runnable)"' --change 'LABEL org.opencontainers.image.source="https://github.com/BlueNWild-maker/passbolt-aio-unraid"' - "$source_ref"
+          source_id=$(docker image inspect -f '{{.Id}}' "$source_ref")
+          docker push "$source_ref"
+          docker logout ghcr.io
+          docker image rm "$source_ref"
+          docker pull --platform linux/amd64 "$source_ref"
+          test "$(docker image inspect -f '{{.Id}}' "$source_ref")" = "$source_id"
+          source_container=$(docker create "$source_ref" /not-executed)
+          mkdir anonymous-source
+          for name in corresponding-source.tar release-evidence.tar.gz candidate-commit.txt candidate-image-id.txt candidate-manifest.txt README.txt SHA256SUMS; do
+            docker cp "$source_container:/$name" "anonymous-source/$name"
+          done
+          docker rm "$source_container"
+          (cd anonymous-source && sha256sum -c SHA256SUMS)
+          cmp source-delivery/SHA256SUMS anonymous-source/SHA256SUMS
+          printf '%s\n' "Verified publicly accessible source archive: $source_ref" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag passbolt-aio:test "$image:$version"
+          docker push "$image:$version"
+          docker logout ghcr.io
+          docker manifest inspect "$image:$version"
+          docker image rm "$image:$version"
+          docker pull --platform linux/amd64 "$image:$version"
+          test "$(docker image inspect -f '{{.Id}}' "$image:$version")" = "$(cat candidate-image-id.txt)"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          current=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
+          test "$current" = "sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          docker tag passbolt-aio:test "$image:latest"
+          docker push "$image:latest"
+          docker logout ghcr.io
+          docker manifest inspect "$image:latest"
+          docker pull --platform linux/amd64 "$image:latest"
+          test "$(docker image inspect -f '{{.Id}}' "$image:latest")" = "$(cat candidate-image-id.txt)"
+          printf '%s\n' "Published and verified $image:$version and latest. GitHub Releases creation remains unavailable (403); sources are distributed through the public registry." >> "$GITHUB_STEP_SUMMARY"
+          stable_digest=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
+          version_digest=$(docker buildx imagetools inspect "$image:$version" | awk '$1=="Digest:" && !seen++ {print $2}')
+          [[ "$stable_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$stable_digest" = "$version_digest"
+          echo "digest=$stable_digest" >> "$GITHUB_OUTPUT"
+  activate-unraid:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify published release and activate Unraid template and guides
+        env:
+          VERSION: '1.3.1'
+          RELEASE_DIGEST: ${{ needs.publish.outputs.digest }}
+          CANDIDATE_SHA: 'f8374137d521854f64d0037251624f0c0fc0b0eb'
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$GITHUB_SHA" HEAD -- "release/$VERSION" security/release-1.3.1.md
+          bash release/activate-unraid.sh "$VERSION" "$RELEASE_DIGEST" "$CANDIDATE_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add unraid/my-Passbolt-AIO.xml README.md README.de.md INSTALLATION.md INSTALLATION.de.md READMEFIRST.md NOTICE SECURITY.md security/release-1.3.1.md
+          if git diff --cached --quiet; then echo 'Already activated'; exit 0; fi
+          git commit -m "Activate verified Passbolt AIO $VERSION template and guides [skip ci]"
+          git push origin HEAD:main
