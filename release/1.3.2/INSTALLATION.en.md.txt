@@ -28,7 +28,7 @@ Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 | Passbolt Web Port | HTTP on container port 8080. The host port defaults to 8080; change it if already occupied, e.g. 18080. |
 | Local Setup Port | Temporary HTTPS wizard. Keep both host and container port 8446. |
 
-In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080). Enable trusted HTTPS for the Application URL. Standard mode needs no fixed Docker IP or client certificate. Restrict HTTP backend access to the proxy/trusted network using host/network firewall rules; never forward 8080 or 8446 from the internet. HTTP backend traffic is unencrypted and direct access can bypass the reverse proxy.
+In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080). Enable trusted HTTPS for the Application URL. Standard mode needs no fixed Docker IP or client certificate. Restrict HTTP backend access to the proxy/trusted network using host/network firewall rules (IPv4 and IPv6); never forward 8080 or 8446 from the internet. HTTP backend traffic is unencrypted and direct access can bypass the reverse proxy.
 
 The **WebUI** button uses the mapped web port to open that shortcut. Standard mode requires network restrictions to prevent direct HTTP access.
 
@@ -49,7 +49,7 @@ The temporary page uses its own self-signed HTTPS certificate. Your browser may 
 
 | Problem | What to do |
 | --- | --- |
-| 502 Bad Gateway | Check that the proxy uses HTTP, the current container IP/name and port 8080 (not 8446). If using the host IP, use the mapped host port. Check shared network and trusted proxy IP. |
+| 502 Bad Gateway | Check that the proxy uses HTTP, the current container IP/name and port 8080 (not 8446). If using the host IP, use the mapped host port. In strict mode check the shared network and trusted proxy IP. |
 | HTTP 500 in log | Check preceding application diagnostics and SMTP settings. A concise message replaces the generic HTML page; it does not mean the underlying error is fixed. |
 | No LOCAL SETUP link | Wait for startup; check the email and local IP fields and the log. |
 | Link expired | Restart before completing administrator registration; use the new link and certificate. |

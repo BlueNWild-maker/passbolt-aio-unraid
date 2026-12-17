@@ -1,10 +1,10 @@
-name: Promote reviewed 1.3.1 without rebuilding
+name: Promote reviewed 1.3.2 without rebuilding
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/promote.yml'
-      - 'security/release-1.3.1.md'
+      - 'security/release-1.3.2.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Promote tested 1.3.1') }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Promote tested 1.3.2') }}
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -30,31 +30,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50085596517" > candidate-run.json
-          jq -e --arg sha "f8374137d521854f64d0037251624f0c0fc0b0eb" '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"' candidate-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50124494361" > candidate-run.json
+          jq -e --arg sha "c9424b5c82f12bdd25811d1bc5cb075c10e700eb" '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"' candidate-run.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: tested-image
-          run-id: '50085596517'
+          run-id: '50124494361'
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: source-license-audit
-          run-id: '50085596517'
+          run-id: '50124494361'
           github-token: ${{ github.token }}
           path: release-evidence/source-audit
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: trivy-security-report
-          run-id: '50085596517'
+          run-id: '50124494361'
           github-token: ${{ github.token }}
           path: release-evidence
       - name: Verify candidate and prepare fresh corresponding-source inventory
         run: |
           set -euo pipefail
           sha256sum -c candidate-SHA256SUMS
-          test "$(cat candidate-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
-          test "$(cat release-evidence/source-audit/wrapper-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat candidate-commit.txt)" = "c9424b5c82f12bdd25811d1bc5cb075c10e700eb"
+          test "$(cat release-evidence/source-audit/wrapper-commit.txt)" = "c9424b5c82f12bdd25811d1bc5cb075c10e700eb"
           test "$(cat release-evidence/source-audit/upstream-image.txt)" = "passbolt/passbolt:latest-ce@sha256:ee3dc28a605c4a9a08637e506cf976abec68eabd58b8c96796acd8addd78a8de"
           cmp candidate-manifest.txt release-evidence/source-audit/manifest.sha256
           test "$(cat release-evidence/source-audit/upstream-image.txt release-evidence/source-audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat candidate-manifest.txt)"
@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           cd combined
-          test "$(cat audit/wrapper-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat audit/wrapper-commit.txt)" = "c9424b5c82f12bdd25811d1bc5cb075c10e700eb"
           test "$(cat audit/upstream-image.txt audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$(cat audit/manifest.sha256)"
           mkdir -p sources
           python3 - <<'PY'
@@ -206,13 +206,13 @@ jobs:
           APPROVED_MANIFEST=$(cat candidate-manifest.txt)
           [[ "$APPROVED_MANIFEST" =~ ^[0-9a-f]{64}$ ]]
           sha256sum -c candidate-SHA256SUMS
-          test "$(cat candidate-commit.txt)" = "f8374137d521854f64d0037251624f0c0fc0b0eb"
+          test "$(cat candidate-commit.txt)" = "c9424b5c82f12bdd25811d1bc5cb075c10e700eb"
           test "$(cat candidate-manifest.txt)" = "$APPROVED_MANIFEST"
           test "$(cat release-evidence/source-audit/upstream-image.txt)" = "passbolt/passbolt:latest-ce@sha256:ee3dc28a605c4a9a08637e506cf976abec68eabd58b8c96796acd8addd78a8de"
-          test "$(cat candidate-previous-stable.txt)" = "ghcr.io/bluenwild-maker/passbolt-aio-unraid@sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          test "$(cat candidate-previous-stable.txt)" = "ghcr.io/bluenwild-maker/passbolt-aio-unraid@sha256:f199bd8a022b0624900dc72c6bfcff9f14acf72f80c1d26db8e3f4f5663b2516"
           cmp candidate-previous-stable.txt release-evidence/source-audit/previous-stable.txt
           current=$(docker buildx imagetools inspect ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest | awk '$1=="Digest:" && !seen++ {print $2}')
-          test "$current" = "sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          test "$current" = "sha256:f199bd8a022b0624900dc72c6bfcff9f14acf72f80c1d26db8e3f4f5663b2516"
           test "$(cat release-evidence/source-audit/manifest.sha256)" = "$APPROVED_MANIFEST"
           test "$(cat corresponding-source/audit/manifest.sha256)" = "$APPROVED_MANIFEST"
           cmp release-evidence/source-audit/packages.tsv corresponding-source/audit/packages.tsv
@@ -258,7 +258,7 @@ jobs:
           # Inspect the saved image configuration itself, not the image-store ID.
           python3 - <<'PY'
           import hashlib, json, tarfile
-          expected="1029ee122a80c59da8c8e47bd554496d33d74930740ed12ae84e4ace2daa9f82"
+          expected="0716aa8dd307dd036d0e92e27410929b2bf9cc1f1d28c2aff238d4e145a20b5f"
           with tarfile.open("candidate.tar.gz", "r:gz") as t:
               entries=json.load(t.extractfile("manifest.json"))
               matches=[e for e in entries if "passbolt-aio:test" in (e.get("RepoTags") or [])]
@@ -268,29 +268,29 @@ jobs:
               assert actual==expected, f"Tested config digest mismatch: {actual}"
               info=json.loads(config)
               assert info["architecture"]=="amd64" and info["os"]=="linux"
-              assert info["config"]["Labels"]["org.opencontainers.image.revision"]=="f8374137d521854f64d0037251624f0c0fc0b0eb"
+              assert info["config"]["Labels"]["org.opencontainers.image.revision"]=="c9424b5c82f12bdd25811d1bc5cb075c10e700eb"
               print("Verified exact tested amd64 configuration:",actual)
           PY
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version=1.3.1
+          version=1.3.2
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # GitHub Releases API returned HTTP 403 despite contents:write.
           # Publish the source archive on the same public registry before distributing the binary.
           # This is an independent, supported registry operation, not a bypass of release API permissions.
           cp candidate-run.json candidate-image-id.txt candidate-commit.txt candidate-manifest.txt candidate-previous-stable.txt release-evidence/
-          gh api "repos/$GITHUB_REPOSITORY/contents/security/release-1.3.1.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-evidence/release-review.md
-          gh api "repos/$GITHUB_REPOSITORY/tarball/f8374137d521854f64d0037251624f0c0fc0b0eb" > corresponding-source/wrapper-tested-commit.tar.gz
+          gh api "repos/$GITHUB_REPOSITORY/contents/security/release-1.3.2.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-evidence/release-review.md
+          gh api "repos/$GITHUB_REPOSITORY/tarball/c9424b5c82f12bdd25811d1bc5cb075c10e700eb" > corresponding-source/wrapper-tested-commit.tar.gz
           mkdir source-delivery
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf source-delivery/corresponding-source.tar corresponding-source
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - release-evidence | gzip -n > source-delivery/release-evidence.tar.gz
           cp candidate-commit.txt candidate-image-id.txt candidate-manifest.txt source-delivery/
-          printf '%s\n' 'Passbolt AIO 1.3.1: archived corresponding-source evidence and exact tested wrapper. Extract this container using docker create and docker cp; never run it. No independent license certification is asserted. See release-evidence.tar.gz for the source audit and documented upstream APT source limitation.' > source-delivery/README.txt
+          printf '%s\n' 'Passbolt AIO 1.3.2: archived corresponding-source evidence and exact tested wrapper. Extract this container using docker create and docker cp; never run it. No independent license certification is asserted. See release-evidence.tar.gz for the source audit and documented upstream APT source limitation.' > source-delivery/README.txt
           (cd source-delivery && sha256sum ./* > SHA256SUMS)
           source_ref="$image:$version-source"
           # Refuse to overwrite any existing version or source tag.
           if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
           if docker manifest inspect "$source_ref" >/dev/null 2>&1; then echo 'Source version already exists; refusing overwrite'; exit 1; fi
-          tar -C source-delivery -cf - . | docker import --platform linux/amd64 --change 'LABEL org.opencontainers.image.title="Passbolt AIO 1.3.1 source archive (not runnable)"' --change 'LABEL org.opencontainers.image.source="https://github.com/BlueNWild-maker/passbolt-aio-unraid"' - "$source_ref"
+          tar -C source-delivery -cf - . | docker import --platform linux/amd64 --change 'LABEL org.opencontainers.image.title="Passbolt AIO 1.3.2 source archive (not runnable)"' --change 'LABEL org.opencontainers.image.source="https://github.com/BlueNWild-maker/passbolt-aio-unraid"' - "$source_ref"
           source_id=$(docker image inspect -f '{{.Id}}' "$source_ref")
           docker push "$source_ref"
           docker logout ghcr.io
@@ -316,7 +316,7 @@ jobs:
           test "$(docker image inspect -f '{{.Id}}' "$image:$version")" = "$(cat candidate-image-id.txt)"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           current=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
-          test "$current" = "sha256:a9c6884c097385b5fabbfc28ae76136734c5c2afe9f06e567da7588b11e913f7"
+          test "$current" = "sha256:f199bd8a022b0624900dc72c6bfcff9f14acf72f80c1d26db8e3f4f5663b2516"
           docker tag passbolt-aio:test "$image:latest"
           docker push "$image:latest"
           docker logout ghcr.io
@@ -342,16 +342,16 @@ jobs:
           fetch-depth: 0
       - name: Verify published release and activate Unraid template and guides
         env:
-          VERSION: '1.3.1'
+          VERSION: '1.3.2'
           RELEASE_DIGEST: ${{ needs.publish.outputs.digest }}
-          CANDIDATE_SHA: 'f8374137d521854f64d0037251624f0c0fc0b0eb'
+          CANDIDATE_SHA: 'c9424b5c82f12bdd25811d1bc5cb075c10e700eb'
         run: |
           set -euo pipefail
-          git diff --exit-code "$GITHUB_SHA" HEAD -- "release/$VERSION" security/release-1.3.1.md
+          git diff --exit-code "$GITHUB_SHA" HEAD -- "release/$VERSION" security/release-1.3.2.md
           bash release/activate-unraid.sh "$VERSION" "$RELEASE_DIGEST" "$CANDIDATE_SHA"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add unraid/my-Passbolt-AIO.xml README.md README.de.md INSTALLATION.md INSTALLATION.de.md READMEFIRST.md NOTICE SECURITY.md security/release-1.3.1.md
+          git add unraid/my-Passbolt-AIO.xml README.md README.de.md INSTALLATION.md INSTALLATION.de.md READMEFIRST.md NOTICE SECURITY.md security/release-1.3.2.md
           if git diff --cached --quiet; then echo 'Already activated'; exit 0; fi
           git commit -m "Activate verified Passbolt AIO $VERSION template and guides [skip ci]"
           git push origin HEAD:main

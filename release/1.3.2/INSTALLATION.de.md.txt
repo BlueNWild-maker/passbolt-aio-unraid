@@ -28,7 +28,7 @@ Unter **Apps** nach **Passbolt-AIO** suchen und **Install** wählen.
 | Passbolt Web Port | HTTP auf Container-Port 8080. Host-Port standardmäßig 8080; bei Konflikt freien Port wählen, z. B. 18080. |
 | Local Setup Port | Temporärer HTTPS-Assistent. Host- und Container-Port 8446 beibehalten. |
 
-Im Nginx Proxy Manager: Scheme **http**, Forward Hostname/IP **Unraid-IP**, Forward Port **gewählter Host-Web-Port** (Standard 8080). Vertrauenswürdiges HTTPS für die Application URL aktivieren. Im Standardmodus sind keine feste Docker-IP und kein Clientzertifikat erforderlich. HTTP-Backend per Host-/Netzwerk-Firewall auf Proxy bzw. vertrauenswürdiges Netz beschränken; Ports 8080 und 8446 niemals aus dem Internet weiterleiten. Backend-Verkehr ist unverschlüsselt; direkter Zugriff kann den Reverse Proxy umgehen.
+Im Nginx Proxy Manager: Scheme **http**, Forward Hostname/IP **Unraid-IP**, Forward Port **gewählter Host-Web-Port** (Standard 8080). Vertrauenswürdiges HTTPS für die Application URL aktivieren. Im Standardmodus sind keine feste Docker-IP und kein Clientzertifikat erforderlich. HTTP-Backend per Host-/Netzwerk-Firewall (IPv4 und IPv6) auf Proxy bzw. vertrauenswürdiges Netz beschränken; Ports 8080 und 8446 niemals aus dem Internet weiterleiten. Backend-Verkehr ist unverschlüsselt; direkter Zugriff kann den Reverse Proxy umgehen.
 
 Der **WebUI**-Button nutzt den gemappten Web-Port für diese Weiterleitung. Im Standardmodus ist der direkte HTTP-Zugriff durch Netzwerkregeln zu beschränken.
 
@@ -49,7 +49,7 @@ Die temporäre Einrichtungsseite verwendet ein eigenes, selbstsigniertes HTTPS-Z
 
 | Problem | Lösung |
 | --- | --- |
-| 502 Bad Gateway | Im Proxy HTTP und aktuelle Container-IP bzw. Namen mit Port 8080 prüfen, nicht 8446. Bei Unraid-IP gemappten Host-Port nutzen. Gemeinsames Netz und vertrauenswürdige Proxy-IP prüfen. |
+| 502 Bad Gateway | Im Proxy HTTP und aktuelle Container-IP bzw. Namen mit Port 8080 prüfen, nicht 8446. Bei Unraid-IP gemappten Host-Port nutzen. Im strikten Modus zusätzlich gemeinsames Netz und vertrauenswürdige Proxy-IP prüfen. |
 | HTTP 500 im Log | Vorherige Anwendungsfehler und SMTP-Einstellungen prüfen. Die generische HTML-Seite wird kompakt dargestellt; die Ursache ist damit nicht automatisch behoben. |
 | Kein LOCAL SETUP-Link | Start abwarten; E-Mail, lokale IP und Log prüfen. |
 | Link abgelaufen | Vor Abschluss der Admin-Registrierung neu starten; neuen Link und neues Zertifikat verwenden. |
