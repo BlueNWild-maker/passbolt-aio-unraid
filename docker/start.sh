@@ -1,7 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 source /usr/local/lib/aio/common.sh
-validate_backup_policy
 [[ ${APP_FULL_BASE_URL:-} =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail 'Set APP_FULL_BASE_URL to the final HTTPS origin, without trailing slash.'
 [[ ${AIO_BACKUP_INTERVAL:-} =~ ^[0-9]{1,8}$ ]] || fail 'Invalid backup interval'
 [[ ${AIO_BACKUP_RETENTION:-} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid backup retention'
@@ -33,7 +32,11 @@ chown root:www-data /etc/passbolt/jwt
 chmod 0750 /etc/passbolt/jwt
 chown root:mysql /config
 chmod 0710 /config
+[[ ! -L /config/secrets && ! -L /config/backups ]] || fail 'Refusing symlink for secrets or backups directory'
 install -d -m 0700 /config/secrets /config/backups
+initialize_backup_key
+load_backup_recipient
+warn_pending_backup_key
 install -d -o mysql -g mysql -m 0700 /config/database /run/mysqld
 if [[ ! -f /config/secrets/db-password ]]; then
   [[ -z $(ls -A /config/database) ]] || fail 'Database exists but its password file is missing; restore from backup.'

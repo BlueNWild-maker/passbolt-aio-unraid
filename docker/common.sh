@@ -26,3 +26,64 @@ validate_backup_policy() {
     printf test | age -r "$AIO_BACKUP_AGE_RECIPIENT" >/dev/null || fail 'Invalid age public recipient.'
   fi
 }
+
+# Persist the recipient, never silently regenerate or rotate an existing key.
+backup_key_state() { printf '%s/secrets/backup-key\n' "$CONFIG"; }
+load_backup_recipient() {
+  local state saved
+  state=$(backup_key_state)
+  [[ -d "$state" && ! -L "$state" && -f "$state/recipient" && ! -L "$state/recipient" ]] || fail 'Backup key state is missing; restore it or supply the original public recipient at startup.'
+  saved=$(<"$state/recipient")
+  [[ -z ${AIO_BACKUP_AGE_RECIPIENT:-} || $AIO_BACKUP_AGE_RECIPIENT == "$saved" ]] || fail 'Configured age recipient differs from saved recipient. Refusing silent key rotation.'
+  export AIO_BACKUP_AGE_RECIPIENT="$saved"
+  [[ -n $saved ]] || fail 'Empty saved backup recipient'
+  validate_backup_policy
+}
+initialize_backup_key() (
+  local state temp recipient token
+  state=$(backup_key_state)
+  [[ -d "$CONFIG/secrets" && ! -L "$CONFIG/secrets" ]] || fail 'Invalid secrets directory'
+  [[ ! -L "$CONFIG/secrets/backup-key.lock" ]] || fail 'Invalid backup key lock'
+  exec 7>"$CONFIG/secrets/backup-key.lock"
+  flock -x 7 || fail 'Cannot lock backup key state'
+  if [[ -e "$state" || -L "$state" ]]; then
+    load_backup_recipient
+    exit 0
+  fi
+  if [[ -n ${AIO_BACKUP_AGE_RECIPIENT:-} ]]; then
+    validate_backup_policy
+  else
+    [[ ! -e "$CONFIG/secrets/db-password" && ! -e "$CONFIG/secrets/db-initialized" &&
+       ! -e "$CONFIG/restore.sql" && ! -e "$CONFIG/restore.sql.imported" &&
+       -z $(ls -A "$CONFIG/database" 2>/dev/null || true) &&
+       -z $(find "$CONFIG/backups" -maxdepth 1 -type f ! -name .lock -print -quit) &&
+       -z $(ls -A /etc/passbolt/gpg) && -z $(ls -A /etc/passbolt/jwt) ]] ||
+      fail 'Existing or restored instance has no saved backup recipient. Supply the original public age recipient; no new key will be generated.'
+    [[ -z $(find "$CONFIG/secrets" -maxdepth 1 -name '.backup-key.*' -print -quit) ]] ||
+      fail 'Incomplete backup key setup found; inspect private secrets directory before continuing.'
+  fi
+  temp=$(mktemp -d "$CONFIG/secrets/.backup-key.XXXXXXXX") || fail 'Cannot create private key state'
+  trap 'rm -rf -- "$temp"' EXIT
+  if [[ -n ${AIO_BACKUP_AGE_RECIPIENT:-} ]]; then
+    printf '%s\n' "$AIO_BACKUP_AGE_RECIPIENT" > "$temp/recipient" || fail 'Cannot save recipient'
+  else
+    age-keygen -o "$temp/pending-identity" 2>/dev/null || fail 'Cannot generate backup identity'
+    recipient=$(age-keygen -y "$temp/pending-identity") || fail 'Cannot derive public recipient'
+    export AIO_BACKUP_AGE_RECIPIENT="$recipient"
+    validate_backup_policy
+    printf '%s\n' "$recipient" > "$temp/recipient" || fail 'Cannot save recipient'
+    # Prove possession of the saved identity without transmitting it back.
+    token=$(openssl rand -hex 32) || fail 'Cannot generate confirmation challenge'
+    printf '%s\n' "$token" | sha256sum | cut -d' ' -f1 > "$temp/challenge.sha256" || fail 'Cannot save challenge hash'
+    printf '%s\n' "$token" | age -r "$recipient" -o "$temp/challenge.age" || fail 'Cannot encrypt challenge'
+    unset token
+  fi
+  chmod 0700 "$temp" || fail 'Cannot protect key directory'
+  chmod 0600 "$temp"/* || fail 'Cannot protect key files'
+  mv -T -- "$temp" "$state" || fail 'Cannot persist key state'
+)
+warn_pending_backup_key() {
+  if [[ -f "$(backup_key_state)/pending-identity" ]]; then
+    echo 'AIO: Backup recovery key awaits offline export and confirmation. See README or run passbolt-backup-key status.'
+  fi
+}
