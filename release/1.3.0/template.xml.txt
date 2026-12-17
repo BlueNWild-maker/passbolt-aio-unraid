@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Container version="2">
+  <Name>Passbolt-AIO</Name>
+  <Repository>ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest</Repository>
+  <Registry>https://github.com/bluenwild-maker/passbolt-aio-unraid/pkgs/container/passbolt-aio-unraid</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <ExtraParams>--security-opt=no-new-privileges:true --stop-timeout=60</ExtraParams>
+  <Icon>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/icon.png</Icon>
+  <Overview>Unofficial Passbolt CE with integrated MariaDB, browser setup and automatic encrypted backups. Select your proxy Docker network, enter HTTPS URL, admin email, proxy IPv4 and Unraid LAN IP/prefix. Open LOCAL SETUP in the private Docker log, verify the temporary HTTPS certificate, download and confirm the recovery key, then register. Port 8446 is temporary; restrict it to your LAN and never forward it publicly. See Read Me First. Independent project, not affiliated with Passbolt SA.</Overview>
+  <Project>https://github.com/bluenwild-maker/passbolt-aio-unraid</Project>
+  <Support>https://github.com/bluenwild-maker/passbolt-aio-unraid/issues</Support>
+  <TemplateURL>https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml</TemplateURL>
+  <ReadMe>https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/READMEFIRST.md</ReadMe>
+  <Category>Tools:Utilities</Category>
+  <ExtraSearchTerms>password manager credentials secure notes passbolt mariadb all in one</ExtraSearchTerms>
+  <Requires>AMD64; trusted application HTTPS; persistent appdata. Reverse proxy recommended. Setup port 8446 must be restricted to the LAN; verify its temporary TLS certificate. Manual setup remains available.</Requires>
+  <Beta>false</Beta>
+  <DefaultTagDescription>Stable release channel</DefaultTagDescription>
+  <License>AGPL-3.0 (upstream); MIT (wrapper); other component licenses apply</License>
+  <Config Name="Local Setup Port" Target="8446" Default="8446" Mode="tcp" Description="Temporary HTTPS setup only. Keep 8446; restrict to the LAN at the host/router firewall. Never forward publicly. Remove if using manual setup." Type="Port" Display="advanced" Required="false" Mask="false">8446</Config>
+  <Config Name="Setup LAN IP / prefix" Target="AIO_SETUP_LAN" Default="" Description="Unraid private LAN IPv4 with its subnet prefix, e.g. 192.168.1.10/24. Enables temporary local browser setup. Blank uses manual setup. Verify the TLS fingerprint and open the private LOCAL SETUP link in Logs." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Application URL" Target="APP_FULL_BASE_URL" Default="" Description="Required. Final HTTPS URL, e.g. https://vault.example.org. No trailing slash. Must match DNS and the trusted certificate." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/passbolt-aio" Mode="rw" Description="Persistent database, settings and backups. Keep private; preserve during updates. Default /mnt/user/appdata/passbolt-aio." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio</Config>
+  <Config Name="GPG Keys" Target="/etc/passbolt/gpg" Default="/mnt/user/appdata/passbolt-aio/gpg" Mode="rw" Description="Persistent server OpenPGP keys. Preserve during updates and restore." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio/gpg</Config>
+  <Config Name="JWT Keys" Target="/etc/passbolt/jwt" Default="/mnt/user/appdata/passbolt-aio/jwt" Mode="rw" Description="Persistent server signing keys. Preserve during updates and restore." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio/jwt</Config>
+  <Config Name="Initial Admin Email" Target="AIO_ADMIN_EMAIL" Default="" Description="First administrator email, e.g. admin@example.org. Open LOCAL SETUP in Logs after startup; manual registration is also supported. Blank skips automatic registration." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Admin First Name" Target="AIO_ADMIN_FIRSTNAME" Default="IT" Description="Optional first name of the initial administrator. Default: IT. Only used when creating the first user on an empty instance." Type="Variable" Display="advanced" Required="false" Mask="false">IT</Config>
+  <Config Name="Admin Last Name" Target="AIO_ADMIN_LASTNAME" Default="Admin" Description="Optional last name of the initial administrator. Default: Admin. Only used when creating the first user on an empty instance." Type="Variable" Display="advanced" Required="false" Mask="false">Admin</Config>
+  <Config Name="Backup Interval (seconds)" Target="AIO_BACKUP_INTERVAL" Default="86400" Description="Seconds between scheduled backups. Default 86400 (24 hours). 0 disables scheduled backups only." Type="Variable" Display="advanced" Required="true" Mask="false">86400</Config>
+  <Config Name="Daily Backup Retention (days)" Target="AIO_BACKUP_RETENTION" Default="30" Description="Scheduled backup retention in days. Default 30. Manual and pre-start backups are not removed automatically." Type="Variable" Display="advanced" Required="true" Mask="false">30</Config>
+  <Config Name="Backup age Recipient" Target="AIO_BACKUP_AGE_RECIPIENT" Default="" Description="Leave blank on fresh installs to generate automatically. Optional own public age1 key. Existing installs and restores must retain the original recipient. Never enter a private key. The wizard downloads a generated private key once." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Require encrypted backups" Target="AIO_REQUIRE_ENCRYPTED_BACKUP" Default="true" Description="Keep true. All 1.2.0 backups require a valid recipient." Type="Variable" Display="advanced" Required="true" Mask="false">true</Config>
+  <Config Name="Transport Mode" Target="AIO_TRANSPORT" Default="proxy" Description="proxy (default): shared dedicated network, fixed proxy IPv4, HTTP 8080. direct: add HTTPS port and read-only TLS certificate/key mappings manually; see setup guide." Type="Variable" Display="advanced" Required="true" Mask="false">proxy</Config>
+  <Config Name="Trusted Proxy IPv4" Target="AIO_TRUSTED_PROXY_IP" Default="" Description="Proxy mode: fixed IPv4 of the reverse proxy on the shared Docker network, e.g. 172.30.0.2. Forward HTTP to Passbolt-AIO:8080 without publishing ports. Blank in direct mode." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SMTP Host" Target="EMAIL_TRANSPORT_DEFAULT_HOST" Default="" Description="Optional SMTP hostname. Prefer configuring SMTP in Passbolt." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP Port" Target="EMAIL_TRANSPORT_DEFAULT_PORT" Default="587" Description="SMTP port from your provider. Default 587 (STARTTLS)." Type="Variable" Display="advanced" Required="false" Mask="false">587</Config>
+  <Config Name="SMTP Username" Target="EMAIL_TRANSPORT_DEFAULT_USERNAME" Default="" Description="Optional SMTP authentication username." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP Password" Target="EMAIL_TRANSPORT_DEFAULT_PASSWORD" Default="" Description="Optional SMTP password. Masked but saved on Unraid boot media; prefer the Passbolt UI." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="SMTP STARTTLS" Target="EMAIL_TRANSPORT_DEFAULT_TLS" Default="true" Description="SMTP STARTTLS; default true. Follow provider settings." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="SMTP From" Target="EMAIL_DEFAULT_FROM" Default="" Description="Sender email allowed by your SMTP provider." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="Etc/UTC" Description="IANA timezone, e.g. Europe/Berlin. Default Etc/UTC; backup filenames use UTC." Type="Variable" Display="advanced" Required="false" Mask="false">Etc/UTC</Config>
+</Container>
