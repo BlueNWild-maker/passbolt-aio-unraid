@@ -13,28 +13,28 @@ https://github.com/passbolt/passbolt_docker
 https://github.com/passbolt/passbolt_styleguide
 https://www.gnu.org/licenses/agpl-3.0.html
 
-VERSION 1.3.1 — SOURCE ARCHIVE
+VERSION 1.3.2 — SOURCE ARCHIVE
 
-The dedicated registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.1-source
+The dedicated registry tag ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.2-source
 distributes archived upstream and exact tested wrapper sources,
 package/license inventories and release evidence alongside the binary.
 It is an archive image, not a runnable application.
 
 Retrieve and verify the public archive with Docker:
 
-  docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.1-source
-  cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.1-source /not-executed)
-  mkdir -p passbolt-1.3.1-source
+  docker pull ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.2-source
+  cid=$(docker create ghcr.io/bluenwild-maker/passbolt-aio-unraid:1.3.2-source /not-executed)
+  mkdir -p passbolt-1.3.2-source
   for f in corresponding-source.tar release-evidence.tar.gz candidate-commit.txt candidate-image-id.txt candidate-manifest.txt README.txt SHA256SUMS; do
-    docker cp "$cid:/$f" "passbolt-1.3.1-source/$f"
+    docker cp "$cid:/$f" "passbolt-1.3.2-source/$f"
   done
   docker rm "$cid"
-  (cd passbolt-1.3.1-source && sha256sum -c SHA256SUMS)
+  (cd passbolt-1.3.2-source && sha256sum -c SHA256SUMS)
 
 The review documents the missing upstream Passbolt APT source index and
 the separately archived matching Git sources and dependency evidence.
-No independent legal certification is asserted. See security/release-1.3.1.md.
+No independent legal certification is asserted. See security/release-1.3.2.md.
 Report source omissions to the maintainer. Preserve applicable source,
 license notices and redistribution obligations for future releases.
 
-Earlier releases: 1.3.0-source, 1.2.0-source and 1.1.1-source remain publicly available; see security/release-1.2.0.md and security/release-1.1.1.md. Use the matching version's source tag.
+Earlier releases: 1.3.1-source, 1.3.0-source, 1.2.0-source and 1.1.1-source remain publicly available; see security/release-1.2.0.md and security/release-1.1.1.md. Use the matching version's source tag.

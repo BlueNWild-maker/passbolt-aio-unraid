@@ -2,23 +2,23 @@
 
 Inoffizielles Passbolt CE mit integrierter MariaDB, automatischen verschlüsselten Backups und direkter Installation über Unraid Community Applications. Kein separater Datenbankcontainer oder Docker Compose erforderlich. AMD64 (x86-64).
 
-**Community Applications** · **Version 1.3.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+**Community Applications** · **Version 1.3.2** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
 [Schnellstart](README.de.md) · [English](INSTALLATION.md) · [Sicherheit](SECURITY.md) · [Lizenzen und Quellen](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
 ## Installation über Community Applications
 
-Voraussetzungen: Unraid auf x86-64, ein eingerichteter Reverse Proxy mit vertrauenswürdigem HTTPS und ein gemeinsames, separates Docker-Bridge-Netzwerk. Der Reverse Proxy stellt die sichere Adresse bereit, unter der du Passbolt im Browser öffnest. Falls noch keiner eingerichtet ist, wende dich an den Netzwerkadministrator oder nutze den erweiterten HTTPS-Direktbetrieb unten.
+Voraussetzungen: Unraid auf x86-64, ein eingerichteter Reverse Proxy mit vertrauenswürdigem HTTPS. Der Reverse Proxy stellt die sichere Adresse bereit, unter der du Passbolt im Browser öffnest. Falls noch keiner eingerichtet ist, wende dich an den Netzwerkadministrator oder nutze den erweiterten HTTPS-Direktbetrieb unten.
 
 Unter **Apps** nach **Passbolt-AIO** suchen und **Install** wählen.
 
-### Vier Einstellungen
+### Drei Einstellungen
 
 | Feld | Was muss ich eingeben? |
 | --- | --- |
 | Application URL | Die sichere Adresse von Passbolt, z. B. https://vault.example.org (ohne Schrägstrich am Ende). |
 | Initial Admin Email | Deine E-Mail-Adresse für das erste Administratorkonto. |
-| Trusted Proxy IPv4 | Feste IP des Reverse-Proxy-Containers im gemeinsamen Docker-Netzwerk, nicht die Unraid-IP. Siehe Netzwerkdetails im Docker-Tab. |
+
 | Unraid LAN IP | Die lokale IP, mit der du Unraid normalerweise öffnest, z. B. 192.168.1.10. |
 
 ### Zwei Ports
@@ -28,9 +28,9 @@ Unter **Apps** nach **Passbolt-AIO** suchen und **Install** wählen.
 | Passbolt Web Port | HTTP auf Container-Port 8080. Host-Port standardmäßig 8080; bei Konflikt freien Port wählen, z. B. 18080. |
 | Local Setup Port | Temporärer HTTPS-Assistent. Host- und Container-Port 8446 beibehalten. |
 
-Im Nginx Proxy Manager: Scheme **http**, Forward Hostname/IP **Unraid-IP**, Forward Port **gewählter Host-Web-Port** (standardmäßig 8080, z. B. 18080 bei Portkonflikt). Alternativ im gemeinsamen Docker-Netzwerk **Passbolt-Containername/IP, HTTP, interner Port 8080** verwenden. Wird stattdessen die Unraid-IP verwendet, gilt der gewählte Host-Web-Port. Docker-NAT kann die sichtbare Absender-IP verändern und dadurch den Zugriff blockieren. Deshalb das gemeinsame Docker-Netzwerk und die feste Proxy-IP bevorzugen. Vertrauenswürdiges HTTPS für die Application URL aktivieren. Beide gemappten Ports per Host-/Router-Firewall auf das nötige LAN bzw. den Proxy beschränken und niemals aus dem Internet weiterleiten. Die Anwendung bleibt auf den vertrauenswürdigen Proxy beschränkt; nur die WebUI-Verknüpfung liefert eine feste HTTPS-Weiterleitung.
+Im Nginx Proxy Manager: Scheme **http**, Forward Hostname/IP **Unraid-IP**, Forward Port **gewählter Host-Web-Port** (Standard 8080). Vertrauenswürdiges HTTPS für die Application URL aktivieren. Im Standardmodus sind keine feste Docker-IP und kein Clientzertifikat erforderlich. HTTP-Backend per Host-/Netzwerk-Firewall (IPv4 und IPv6) auf Proxy bzw. vertrauenswürdiges Netz beschränken; Ports 8080 und 8446 niemals aus dem Internet weiterleiten. Backend-Verkehr ist unverschlüsselt; direkter Zugriff kann den Reverse Proxy umgehen.
 
-Der **WebUI**-Button nutzt den gemappten Web-Port für diese Weiterleitung. Die Anmeldung erfolgt weiterhin ausschließlich per HTTPS.
+Der **WebUI**-Button nutzt den gemappten Web-Port für diese Weiterleitung. Im Standardmodus ist der direkte HTTP-Zugriff durch Netzwerkregeln zu beschränken.
 
 ### Einrichtungsseite öffnen
 
@@ -49,7 +49,7 @@ Die temporäre Einrichtungsseite verwendet ein eigenes, selbstsigniertes HTTPS-Z
 
 | Problem | Lösung |
 | --- | --- |
-| 502 Bad Gateway | Im Proxy HTTP und aktuelle Container-IP bzw. Namen mit Port 8080 prüfen, nicht 8446. Bei Unraid-IP gemappten Host-Port nutzen. Gemeinsames Netz und vertrauenswürdige Proxy-IP prüfen. |
+| 502 Bad Gateway | Im Proxy HTTP und aktuelle Container-IP bzw. Namen mit Port 8080 prüfen, nicht 8446. Bei Unraid-IP gemappten Host-Port nutzen. Im strikten Modus zusätzlich gemeinsames Netz und vertrauenswürdige Proxy-IP prüfen. |
 | HTTP 500 im Log | Vorherige Anwendungsfehler und SMTP-Einstellungen prüfen. Die generische HTML-Seite wird kompakt dargestellt; die Ursache ist damit nicht automatisch behoben. |
 | Kein LOCAL SETUP-Link | Start abwarten; E-Mail, lokale IP und Log prüfen. |
 | Link abgelaufen | Vor Abschluss der Admin-Registrierung neu starten; neuen Link und neues Zertifikat verwenden. |
@@ -93,7 +93,7 @@ Bei diesem manuellen Verfahren entfernt der Container die temporäre private Kop
 
 Erweitert: Eigenen öffentlichen age1-Empfänger eintragen; dann wird kein privater Schlüssel erzeugt. Bestehende Installationen behalten ihren Empfänger. Wiederherstellung in neuem Appdata mit ursprünglichem öffentlichen Schlüssel (`age-keygen -y passbolt-backup.key`). Ein gespeicherter Empfänger wird nicht unbemerkt gewechselt. Fehlt der gespeicherte Zustand, den ursprünglichen öffentlichen Empfänger angeben. Bei älteren Installationen ohne gespeicherten Empfänger muss dieser vor dem Start eingetragen sein.
 
-### Erweitert: Reverse-Proxy-Einstellungen
+### Erweitert: strikte Reverse-Proxy-Einstellungen (optional)
 
 - `AIO_TRANSPORT=proxy` setzen und unter `AIO_TRUSTED_PROXY_IP` die feste IPv4-Adresse des Reverse Proxys im dedizierten Docker-Netz eintragen.
 - Beide Container in dieses Netzwerk aufnehmen. Das Web-Port-Mapping (Host-Port → Container-Port 8080) für Unraid-IP/WebUI beibehalten; keine TLS-Datei-Mappings im Proxy-Modus. Bei direkter Container-Adressierung ist das Host-Mapping optional, ohne Mapping funktioniert die lokale WebUI-Verknüpfung nicht.
@@ -151,3 +151,8 @@ age -d -i /secure/offline/passbolt-backup.key archive.tar.gz.age | tar -xz -C /p
 ## Quellen und Lizenz
 
 MIT-Wrapper; Passbolt AGPL-3.0 und weitere Komponentenlizenzen. Kein offizielles Produkt von Passbolt SA. [Quellenarchiv und Lizenzhinweise](NOTICE).
+
+
+### Wechsel vom bisherigen strikten Modus
+
+Bei bestehenden Installationen bleibt `AIO_TRANSPORT=proxy` strikt. Nach Backup bewusst auf `proxy-standard` umstellen und die Trusted Proxy IPv4 leeren, wenn der HTTP-Backend-Port im vertrauenswürdigen Netz geschützt ist. Keine Daten oder Schlüssel löschen. Danach Proxy auf Unraid-IP und Host-Port umstellen. Der lokale HTTPS-Setup-Assistent bleibt unverändert.

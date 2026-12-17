@@ -1,18 +1,22 @@
 # Security
 
-Trusted HTTPS and encrypted off-host backups are required. Version 1.3.1 supports public HTTPS; VPN is optional. Expose only the HTTPS service, isolate the proxy backend, and do not expose MariaDB or Unraid management.
+Trusted HTTPS and encrypted off-host backups are required. Version 1.3.2 supports public HTTPS; VPN is optional. Expose only the HTTPS service, isolate the proxy backend, and do not expose MariaDB or Unraid management.
 
-## 1.3.1
+## 1.3.2
 
-[Final tested image and security reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/50085596517) · [Release and source evidence](security/release-1.3.1.md)
+[Final tested image and security reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/50124494361) · [Release and source evidence](security/release-1.3.2.md)
 
 The final candidate passed the comparison against the exact upstream Passbolt CE image: 0 new, worsened or fixable HIGH/CRITICAL blockers; 86 inherited high findings without a listed fix; 24 verified exceptions. No inherited critical finding requiring additional review.
 
 [Debian CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) affects the unchanged libxml2 package, version `2.12.7+dfsg+really2.9.14-2.1+deb13u3`. Debian marks it minor/no-dsa; crafted XML can cause denial of service if the affected code is reachable. The vulnerability is not fixed and application reachability is unverified. The exact risk acceptance expires **2027-01-15**, and is invalidated by an available fix or a changed package version. Security comparison is not a security certification or proof of internet safety.
 
-Previous releases: [1.3.0](security/release-1.3.0.md) · [1.2.0](security/release-1.2.0.md) · [1.1.1](security/release-1.1.1.md).
+Previous releases: [1.3.1](security/release-1.3.1.md) · [1.3.0](security/release-1.3.0.md) · [1.2.0](security/release-1.2.0.md) · [1.1.1](security/release-1.1.1.md).
 
 Earlier release 1.0.0 retains its original private LAN/VPN guidance: [original CI and reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49608335950). Upgrade to the current reviewed release; do not treat older releases as approved for public deployment.
+
+## Standard reverse proxy mode
+
+The new template defaults to `proxy-standard`, which intentionally has no source-IP ACL. HTTP traffic on port 8080 is unencrypted and directly reachable by clients with network access; it can bypass the external proxy. Restrict backend access at the network/host firewall, including IPv6, and never publish port 8080 directly to the Internet. Use trusted HTTPS at the reverse proxy. The legacy `proxy` mode keeps its mandatory source-IP ACL and remains appropriate for stronger isolation. Existing installations are not silently migrated. The local setup service and encrypted backup requirements remain unchanged.
 
 ## Local setup
 

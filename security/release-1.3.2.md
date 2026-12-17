@@ -7,3 +7,11 @@ Static, smoke, encrypted backup, strict proxy isolation, standard proxy via a pu
 Upstream digest: `sha256:ee3dc28a605c4a9a08637e506cf976abec68eabd58b8c96796acd8addd78a8de`. The promotion workflow must freshly verify corresponding-source inventory, archive hashes, pinned upstream references, PHP and frontend comparisons and the exact tested image before publication. Previously documented missing APT source is limited to Passbolt 5.19.0-1; no independent legal certification is asserted.
 
 Standard mode deliberately removes the additional source-IP ACL, not application authentication. HTTP backend traffic is unencrypted; restrict port 8080 at the network/host firewall (including IPv6) and never forward it publicly. Existing strict installations retain their configuration. Fixed forwarded host/protocol and overwritten forwarding headers reduce reliance on client-supplied values. The test exercises the published Docker host port and fixed redirect; it does not certify every possible deployment or the actual Unraid CA GUI. Name prefill and remaining upstream Supervisor/Nginx warnings are not verified resolved; keep open. Real Unraid deployment confirmation remains outstanding.
+
+## Published and verified
+
+Published stable digest: sha256:e8cc53e93e8902542aa16ea8b327520bcd8fa8ad78c5294f7275a87d848272f0
+
+Tested wrapper revision: c9424b5c82f12bdd25811d1bc5cb075c10e700eb
+
+Versioned binary, matching source archive and latest verified before template activation.

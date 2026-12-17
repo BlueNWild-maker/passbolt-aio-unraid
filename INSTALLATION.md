@@ -2,23 +2,23 @@
 
 Unofficial Passbolt CE with integrated MariaDB, automated encrypted backups and native installation through Unraid Community Applications. No separate database container or Compose required. AMD64 (x86-64).
 
-**Community Applications** · **Version 1.3.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+**Community Applications** · **Version 1.3.2** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
 [Quick start](README.md) · [Deutsch](INSTALLATION.de.md) · [Security](SECURITY.md) · [Licenses and sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
 ## Install with Community Applications
 
-You need an Unraid x86-64 server, a working reverse proxy with trusted HTTPS, and a dedicated Docker bridge network shared by the proxy and Passbolt. The proxy provides the secure address used to open Passbolt in your browser. If you have not set one up, ask your network administrator or use the advanced direct HTTPS option below.
+You need an Unraid x86-64 server, a working reverse proxy with trusted HTTPS. The proxy provides the secure address used to open Passbolt in your browser. If you have not set one up, ask your network administrator or use the advanced direct HTTPS option below.
 
 Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 
-### Four settings
+### Three settings
 
 | Field | What to enter |
 | --- | --- |
 | Application URL | The secure address you will use for Passbolt, e.g. https://vault.example.org (no trailing slash). |
 | Initial Admin Email | Your email address for the first administrator account. |
-| Trusted Proxy IPv4 | The proxy container's fixed IP on the shared Docker network, not the Unraid host IP. See its network details in the Docker tab. |
+
 | Unraid LAN IP | The local IPv4 you normally use to open Unraid, e.g. 192.168.1.10. |
 
 ### Two ports
@@ -28,9 +28,9 @@ Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 | Passbolt Web Port | HTTP on container port 8080. The host port defaults to 8080; change it if already occupied, e.g. 18080. |
 | Local Setup Port | Temporary HTTPS wizard. Keep both host and container port 8446. |
 
-In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080; e.g. 18080 if occupied). Alternatively use the **Passbolt container name or IP, HTTP, internal port 8080** on the shared Docker network. If the proxy instead targets the Unraid host IP, enter your chosen host web port; Docker NAT can change the observed source IP and cause access denial. Prefer the shared Docker network and fixed proxy IP. Enable trusted HTTPS for the Application URL. Restrict the mapped ports to the required LAN/proxy access at the host/router firewall; never forward either from the internet. The backend still rejects requests not from the trusted proxy, except the WebUI shortcut, which returns only a fixed HTTPS redirect.
+In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080). Enable trusted HTTPS for the Application URL. Standard mode needs no fixed Docker IP or client certificate. Restrict HTTP backend access to the proxy/trusted network using host/network firewall rules (IPv4 and IPv6); never forward 8080 or 8446 from the internet. HTTP backend traffic is unencrypted and direct access can bypass the reverse proxy.
 
-The **WebUI** button uses the mapped web port to open that shortcut. It does not expose the login over HTTP.
+The **WebUI** button uses the mapped web port to open that shortcut. Standard mode requires network restrictions to prevent direct HTTP access.
 
 ### Open the setup page
 
@@ -49,7 +49,7 @@ The temporary page uses its own self-signed HTTPS certificate. Your browser may 
 
 | Problem | What to do |
 | --- | --- |
-| 502 Bad Gateway | Check that the proxy uses HTTP, the current container IP/name and port 8080 (not 8446). If using the host IP, use the mapped host port. Check shared network and trusted proxy IP. |
+| 502 Bad Gateway | Check that the proxy uses HTTP, the current container IP/name and port 8080 (not 8446). If using the host IP, use the mapped host port. In strict mode check the shared network and trusted proxy IP. |
 | HTTP 500 in log | Check preceding application diagnostics and SMTP settings. A concise message replaces the generic HTML page; it does not mean the underlying error is fixed. |
 | No LOCAL SETUP link | Wait for startup; check the email and local IP fields and the log. |
 | Link expired | Restart before completing administrator registration; use the new link and certificate. |
@@ -93,7 +93,7 @@ In this manual method, the server removes its temporary private copy only after 
 
 Advanced: supply your own public age1 recipient instead; no private key is generated. Existing installations must keep their original recipient. Restore into new appdata using the original public recipient (`age-keygen -y passbolt-backup.key`). An existing saved recipient cannot be silently changed; if the saved state is missing, provide the original public recipient. An older installation without a saved recipient must be supplied with its original public key before startup.
 
-### Advanced: reverse proxy settings
+### Advanced: strict reverse proxy settings (optional)
 
 - Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the reverse proxy's fixed IPv4 address on a dedicated Docker network.
 - Connect both containers to that network. Keep the web port mapping (host port → container port 8080) for host-IP access and the WebUI shortcut; no TLS-file mappings in proxy mode. The host mapping is optional for container-to-container access, but the local WebUI shortcut then does not work.
@@ -151,3 +151,8 @@ Copy `gpg/` and `jwt/` into the new host appdata directory and `database.sql` as
 ## Source and license
 
 MIT wrapper; upstream AGPL-3.0 and other component licenses apply. Not affiliated with Passbolt SA. [Source archive instructions and license notices](NOTICE).
+
+
+### Switching existing strict installations
+
+Existing `AIO_TRANSPORT=proxy` remains strict. After backing up, explicitly select `proxy-standard` and clear Trusted Proxy IPv4 only if the HTTP backend is protected on a trusted network. Preserve data and keys. Point the proxy to the Unraid IP and chosen host port. Local TLS setup remains unchanged.
