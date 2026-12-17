@@ -31,6 +31,14 @@ server {
     allow $AIO_TRUSTED_PROXY_IP;
     deny all;
     client_max_body_size 20m;
+    # A local Unraid WebUI shortcut. No application content, token or cookies
+    # are served here. The fixed validated origin cannot be chosen by a client.
+    # Return runs before the access phase; all other paths retain the proxy ACL.
+    location = /aio-webui {
+        if (\$request_method !~ ^(GET|HEAD)\$) { return 405; }
+        add_header Cache-Control "no-store" always;
+        return 302 ${APP_FULL_BASE_URL}/;
+    }
     location / {
         proxy_pass https://127.0.0.1:443;
         proxy_ssl_verify off;

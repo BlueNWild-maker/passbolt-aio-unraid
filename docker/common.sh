@@ -15,6 +15,14 @@ load_db() {
   export DATASOURCES_DEFAULT_PASSWORD="$pw"
 }
 
+# Unraid can pass empty optional form values. An empty sender/SMTP host
+# overrides CakePHP's defaults and can cause a mailer initialization error.
+normalize_optional_mail() {
+  local name
+  for name in EMAIL_DEFAULT_FROM EMAIL_DEFAULT_FROM_NAME EMAIL_TRANSPORT_DEFAULT_HOST EMAIL_TRANSPORT_DEFAULT_PORT EMAIL_TRANSPORT_DEFAULT_TLS EMAIL_TRANSPORT_DEFAULT_USERNAME EMAIL_TRANSPORT_DEFAULT_PASSWORD; do
+    if [[ -z ${!name:-} ]]; then unset "$name"; fi
+  done
+}
 validate_backup_policy() {
   case "${AIO_REQUIRE_ENCRYPTED_BACKUP:-false}" in
     true) [[ -n ${AIO_BACKUP_AGE_RECIPIENT:-} ]] || fail 'Encrypted backups require an age public recipient.' ;;

@@ -4,6 +4,7 @@ source /usr/local/lib/aio/common.sh
 [[ ${APP_FULL_BASE_URL:-} =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail 'Set APP_FULL_BASE_URL to the final HTTPS origin, without trailing slash.'
 [[ ${AIO_BACKUP_INTERVAL:-} =~ ^[0-9]{1,8}$ ]] || fail 'Invalid backup interval'
 [[ ${AIO_BACKUP_RETENTION:-} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid backup retention'
+normalize_optional_mail
 export PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_FULLBASEURL_ENFORCE=true
 source /usr/local/lib/aio/transport.sh
 configure_transport
@@ -88,7 +89,8 @@ if [[ $("${DB[@]}" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE ta
   [[ -s /etc/passbolt/gpg/serverkey.asc && -s /etc/passbolt/gpg/serverkey_private.asc ]] || fail 'Existing database but GPG key files missing'
   /usr/local/lib/aio/backup.sh prestart
 fi
-(umask 022; exec /docker-entrypoint.sh) & app_pid=$!
+# Keep diagnostics while summarizing a complete generic HTML 500 page.
+(umask 022; exec /docker-entrypoint.sh) > >(python3 -u /usr/local/lib/aio/log-filter.py) 2>&1 & app_pid=$!
 if [[ -n ${AIO_ADMIN_EMAIL:-} ]]; then
   /usr/local/lib/aio/bootstrap.sh & setup_pid=$!
 fi

@@ -31,7 +31,7 @@ docker network create --subnet 172.30.240.0/24 "$net" >/dev/null
 docker run -d --name "$name-proxy" --network "$net" --ip 172.30.240.2 --entrypoint sleep "$image" 600 >/dev/null
 docker run -d --name "$name-lan" --network "$net" --ip 172.30.240.3 --entrypoint sleep "$image" 600 >/dev/null
 mkdir -p "$data/appdata"/{gpg,jwt}
-docker run -d --name "$name" --network "$net" --ip 172.30.240.4 -e AIO_TRANSPORT=proxy -e AIO_TRUSTED_PROXY_IP=172.30.240.2 -e APP_FULL_BASE_URL=https://passbolt.test -e AIO_ADMIN_EMAIL=admin@example.test -e AIO_SETUP_LAN=172.30.240.10 -e AIO_BACKUP_INTERVAL=0 -v "$data/appdata:/config" -v "$data/appdata/gpg:/etc/passbolt/gpg" -v "$data/appdata/jwt:/etc/passbolt/jwt" "$image" >/dev/null
+docker run -d --name "$name" --network "$net" --ip 172.30.240.4 -e AIO_TRANSPORT=proxy -e AIO_TRUSTED_PROXY_IP=172.30.240.2 -e APP_FULL_BASE_URL=https://passbolt.test -e AIO_ADMIN_EMAIL=admin@example.test -e EMAIL_DEFAULT_FROM= -e EMAIL_TRANSPORT_DEFAULT_HOST= -e AIO_SETUP_LAN=172.30.240.10 -e AIO_BACKUP_INTERVAL=0 -v "$data/appdata:/config" -v "$data/appdata/gpg:/etc/passbolt/gpg" -v "$data/appdata/jwt:/etc/passbolt/jwt" "$image" >/dev/null
 for ((i=0;i<180;i++)); do
   if docker logs "$name" 2>&1 | grep 'LOCAL SETUP (30 minutes):' >/dev/null; then break; fi
   [[ $(docker inspect -f '{{.State.Running}}' "$name") == true ]] || exit 1
@@ -74,6 +74,14 @@ unset registration_path
 echo "Passbolt registration HTTP status: $status"
 [[ $status =~ ^[23][0-9]{2}$ ]] || { echo 'Passbolt registration endpoint failed through the trusted proxy listener' >&2; exit 1; }
 docker exec "$name" test ! -e /config/secrets/backup-key/pending-identity
+# Empty optional fields reproduce Unraid's form; mailer initialization must
+# not throw a generic HTML error. No SMTP provider is configured in this test.
+docker exec "$name" passbolt-cli email_digest send > "$data/mail-check.log" 2>&1
+if grep -Eiq 'error-500|An Internal Error Has Occurred|invalid email address' "$data/mail-check.log"; then
+  echo 'Optional SMTP fields caused application error' >&2
+  exit 1
+fi
+echo 'Empty optional SMTP fields test passed'
 for ((i=0;i<20;i++)); do
   if ! request -f "$origin/" >/dev/null 2>&1; then break; fi
   sleep 1

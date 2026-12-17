@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 source /usr/local/lib/aio/common.sh
 load_db
+normalize_optional_mail
 if [[ -z ${PASSBOLT_GPG_SERVER_KEY_FINGERPRINT:-} ]]; then
   export PASSBOLT_GPG_SERVER_KEY_FINGERPRINT
   tmp_gpg=$(mktemp -d)
