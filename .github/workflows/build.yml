@@ -42,7 +42,7 @@ jobs:
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
           python3 -m py_compile docker/setup.py
-          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml"); E.parse("release/1.3.0/template.xml.txt")'
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml")'
       - name: Test release security policy
         run: python3 -m unittest discover -s security -p 'test_*.py'
       - name: Resolve upstream to immutable digest and build

@@ -1,16 +1,14 @@
 # Passbolt-AIO — Read Me First
 
-**New installation (reverse proxy):**
+**Before installing:** You need a reverse proxy (e.g. Nginx Proxy Manager) with HTTPS. Use its dedicated Docker network.
 
-1. Select the dedicated Docker network shared with your reverse proxy.
-2. Enter **Application URL** (e.g. https://vault.example.org), **Initial Admin Email** and **Trusted Proxy IPv4** (the proxy container's fixed IP).
-3. Keep the storage defaults. Apply the template; configure your proxy to forward HTTP to Passbolt-AIO:8080 with trusted HTTPS. Never publish port 8080.
-4. Once the container is healthy, open the Unraid terminal and retrieve your private registration link:
+1. Fill in the four fields: **Application URL**, **Initial Admin Email**, **Trusted Proxy IPv4**, **Unraid LAN IP**. Leave the other settings unchanged.
+2. In your proxy, forward your HTTPS address to Passbolt-AIO, HTTP port 8080. Keep setup port 8446 accessible only from your home network. Never forward either port from the internet.
+3. Click Apply. Open the container's **Logs** and follow **LOCAL SETUP** from a computer on the same local network. Verify the temporary certificate using the [certificate guide](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md#check-the-setup-certificate).
+4. Download the backup key, save it away from Unraid, confirm and finish Passbolt registration. Save the personal recovery kit too.
 
-   `docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt`
+Link expired? Restart before finishing registration. Keep the link private.
 
-5. Complete registration and save your personal recovery kit. **Export and confirm the automatically generated backup recovery key off-server** using the [backup key guide](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md#encrypted-backups--automatic). Never share either key or the invitation.
+**Updating?** Back up first; keep existing settings and keys.
 
-**Updating?** Keep your existing transport, storage paths and backup recipient.
-
-[Full setup / direct HTTPS / recovery](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md) · [Deutsch](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/README.de.md) · [Security](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/SECURITY.md)
+[Full guide / troubleshooting / recovery](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md) · [Deutsch](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/README.de.md)

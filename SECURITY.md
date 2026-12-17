@@ -1,18 +1,22 @@
 # Security
 
-Trusted HTTPS and encrypted off-host backups are required. Version 1.2.0 supports public HTTPS; VPN is optional. Expose only the HTTPS service, isolate the proxy backend, and do not expose MariaDB or Unraid management.
+Trusted HTTPS and encrypted off-host backups are required. Version 1.3.0 supports public HTTPS; VPN is optional. Expose only the HTTPS service, isolate the proxy backend, and do not expose MariaDB or Unraid management.
 
-## 1.2.0
+## 1.3.0
 
-[Final tested image and security reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49980708097) · [Release and source evidence](security/release-1.2.0.md)
+[Final tested image and security reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49995260449) · [Release and source evidence](security/release-1.3.0.md)
 
-The final candidate passed the comparison against the exact upstream Passbolt CE image: 0 new, worsened or fixable HIGH/CRITICAL blockers; 86 inherited findings in the gate's inherited bucket (including the explicitly accepted critical finding); 24 verified exceptions. No new or changed critical finding requiring review.
+The final candidate passed the comparison against the exact upstream Passbolt CE image: 0 new, worsened or fixable HIGH/CRITICAL blockers; 86 inherited high findings without a listed fix; 24 verified exceptions. No inherited critical finding requiring additional review.
 
 [Debian CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) affects the unchanged libxml2 package, version `2.12.7+dfsg+really2.9.14-2.1+deb13u3`. Debian marks it minor/no-dsa; crafted XML can cause denial of service if the affected code is reachable. The vulnerability is not fixed and application reachability is unverified. The exact risk acceptance expires **2027-01-15**, and is invalidated by an available fix or a changed package version. Security comparison is not a security certification or proof of internet safety.
 
-Previous release: [1.1.1 security and source record](security/release-1.1.1.md).
+Previous releases: [1.2.0](security/release-1.2.0.md) · [1.1.1](security/release-1.1.1.md).
 
 Earlier release 1.0.0 retains its original private LAN/VPN guidance: [original CI and reports](https://github.com/BlueNWild-maker/passbolt-aio-unraid/actions/runs/49608335950). Upgrade to the current reviewed release; do not treat older releases as approved for public deployment.
+
+## Local setup
+
+Keep temporary port 8446 restricted to the LAN at the host/router firewall. Do not forward it through a public proxy or router. Treat the setup URL in the private Docker logs as a credential. Verify the SHA-256 fingerprint of the temporary HTTPS certificate before accepting it. The setup service expires after 30 minutes or closes after confirmation. Save both recovery keys off-server; deletion of a temporary key file is not guaranteed physical erasure. See the [setup guide](INSTALLATION.md#check-the-setup-certificate).
 
 ## Maintenance
 
