@@ -71,12 +71,15 @@ jobs:
           recipient=$(docker run --rm --network none --entrypoint bash "$image" -euc 'age-keygen 2>/dev/null | age-keygen -y')
           docker run --rm --network none -e AIO_REQUIRE_ENCRYPTED_BACKUP=true -e "AIO_BACKUP_AGE_RECIPIENT=$recipient" --entrypoint bash "$image" -c 'source /usr/local/lib/aio/common.sh; validate_backup_policy'
       - name: Backup key fail-closed tests
+        timeout-minutes: 3
         run: bash tests/backup-key.sh passbolt-aio:test
       - name: Smoke test
         run: bash tests/smoke.sh passbolt-aio:test
       - name: Reverse proxy isolation test
+        timeout-minutes: 15
         run: bash tests/proxy.sh passbolt-aio:test
       - name: Local TLS setup wizard integration test
+        timeout-minutes: 12
         run: bash tests/setup-wizard.sh passbolt-aio:test
       - name: Resolve current stable and compare candidate
         id: changes

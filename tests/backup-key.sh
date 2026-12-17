@@ -22,6 +22,23 @@ test "$first" = "$AIO_BACKUP_AGE_RECIPIENT"
 other=$(age-keygen 2>/dev/null | age-keygen -y)
 if (export AIO_BACKUP_AGE_RECIPIENT="$other"; initialize_backup_key); then echo 'Silent rotation accepted' >&2; exit 1; fi
 test "$(cat /config/secrets/backup-key/recipient)" = "$first"
+# Deliberately start the confirmation reader before the challenge producer.
+# The old implementation deadlocks here because confirm holds the lock
+# while reading stdin. The timeout must fail the test, not skip it.
+identity=$(mktemp)
+trap 'rm -f -- "$identity"' EXIT
+passbolt-backup-key export > "$identity"
+export TEST_IDENTITY="$identity"
+echo 'Testing piped key confirmation with delayed producer'
+timeout --kill-after=5s 20s bash -o pipefail -c '
+  { sleep 2; passbolt-backup-key challenge | age -d -i "$TEST_IDENTITY"; } | passbolt-backup-key confirm
+'
+test ! -e /config/secrets/backup-key/pending-identity
+test ! -e /config/secrets/backup-key/challenge.age
+test ! -e /config/secrets/backup-key/challenge.sha256
+test "$(passbolt-backup-key recipient)" = "$first"
+if passbolt-backup-key export >/dev/null 2>&1; then exit 1; fi
+echo 'Delayed producer regression passed'
 rm /config/secrets/backup-key/recipient
 if initialize_backup_key; then exit 1; fi
 echo 'Backup key fail-closed tests passed'

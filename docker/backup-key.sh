@@ -4,10 +4,17 @@ source /usr/local/lib/aio/common.sh
 [[ $(id -u) == 0 ]] || fail 'Backup key management requires container root'
 [[ $# == 1 ]] || fail 'Usage: passbolt-backup-key status|export|challenge|confirm|recipient'
 state=$(backup_key_state)
-load_backup_recipient
+# Read the proof BEFORE taking the lock: the producer of a piped proof
+# calls challenge, which also needs this lock. Never block on stdin while
+# holding it. Verify the current on-disk challenge only after acquiring it.
+if [[ $1 == confirm ]]; then
+  IFS= read -r -t 60 token || fail 'Provide the decrypted challenge on stdin (60-second timeout)'
+  [[ $token =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid confirmation challenge'
+fi
 [[ ! -L "$CONFIG/secrets/backup-key.lock" ]] || fail 'Invalid backup key lock'
 exec 7>"$CONFIG/secrets/backup-key.lock"
-flock -x 7
+flock -x -w 30 7 || fail 'Backup key state is busy; retry'
+load_backup_recipient
 case "$1" in
   recipient) printf '%s\n' "$AIO_BACKUP_AGE_RECIPIENT" ;;
   status)
@@ -24,8 +31,6 @@ case "$1" in
     cat "$state/challenge.age" ;;
   confirm)
     [[ -f "$state/pending-identity" && -f "$state/challenge.sha256" && ! -L "$state/challenge.sha256" ]] || fail 'No pending confirmation'
-    IFS= read -r token || fail 'Provide the decrypted challenge on stdin'
-    [[ $token =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid confirmation challenge'
     actual=$(printf '%s\n' "$token" | sha256sum | cut -d' ' -f1)
     [[ $actual == "$(<"$state/challenge.sha256")" ]] || fail 'Confirmation failed; pending private identity retained'
     unset token

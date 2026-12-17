@@ -22,7 +22,7 @@ docker exec "$name-client" curl -fsS --max-time 10 "http://$name:8080/healthchec
 status=$(docker exec "$name-denied" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://$name:8080/healthcheck/status.json")
 echo "Denied client HTTP status: $status"
 [[ $status == 403 ]] || { docker exec "$name" nginx -T; exit 1; }
-docker exec "$name" nginx -T
+echo "Proxy isolation passed; checking backend listener exposure"
 for port in 80 443; do
   if docker exec "$name-denied" curl -ksS --max-time 3 "http://$name:$port/" >/dev/null 2>&1; then echo "Unexpected reachable backend port $port" >&2; exit 1; fi
   if docker exec "$name-denied" curl -ksS --max-time 3 "https://$name:$port/" >/dev/null 2>&1; then echo "Unexpected reachable backend port $port" >&2; exit 1; fi
@@ -41,7 +41,12 @@ if printf '%064d\n' 0 | docker exec -i "$name" passbolt-backup-key confirm; then
   echo 'Incorrect challenge was accepted' >&2; exit 1
 fi
 docker exec "$name" test -f /config/secrets/backup-key/pending-identity
-docker exec "$name" passbolt-backup-key challenge | docker run --rm -i --network none -v "$identity:/run/age-key:ro" --entrypoint age "$image" -d -i /run/age-key | docker exec -i "$name" passbolt-backup-key confirm
+echo 'Checking piped recovery-key confirmation'
+export name identity image
+timeout --kill-after=5s 60s bash -o pipefail -c '
+  docker exec "$name" passbolt-backup-key challenge | docker run --rm -i --network none -v "$identity:/run/age-key:ro" --entrypoint age "$image" -d -i /run/age-key | docker exec -i "$name" passbolt-backup-key confirm
+'
+echo 'Piped confirmation completed'
 docker exec "$name" test ! -e /config/secrets/backup-key/pending-identity
 if docker exec "$name" passbolt-backup-key export >/dev/null 2>&1; then echo 'Private key still exportable' >&2; exit 1; fi
 docker exec "$name" passbolt-backup
