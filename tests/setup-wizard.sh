@@ -40,6 +40,7 @@ done
 token=$(docker logs "$name" 2>&1 | sed -nE 's@.*LOCAL SETUP \(30 minutes\): https://172\.30\.240\.10:8446/#([0-9a-f]{64})$@\1@p' | tail -1)
 [[ $token =~ ^[0-9a-f]{64}$ ]]
 docker logs "$name" 2>&1 | grep -F 'PASSBOLT-AIO: READY FOR FIRST-TIME SETUP' >/dev/null
+docker logs "$name" 2>&1 | grep -F 'OPEN THE PRIVATE ADMIN SETUP LINK BELOW' >/dev/null
 origin=https://172.30.240.10:8446
 # Test-only TLS trust bypass; compare the exact certificate fingerprint first.
 expected=$(docker logs "$name" 2>&1 | sed -n 's/.*fingerprint: //p' | tail -1)

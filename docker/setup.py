@@ -242,6 +242,7 @@ def serve():
         # clickable and machine-readable even in viewers without ANSI support.
         print("\n" + "=" * 68,flush=True)
         print("\033[1;32mPASSBOLT-AIO: READY FOR FIRST-TIME SETUP\033[0m",flush=True)
+        print("\033[1;32m>>> OPEN THE PRIVATE ADMIN SETUP LINK BELOW <<<\033[0m",flush=True)
         print(f"AIO: LOCAL SETUP (30 minutes): {server.origin}/#{token}",flush=True)
         print(f"AIO: Verify temporary HTTPS certificate SHA-256 fingerprint: {fingerprint}",flush=True)
         print("AIO: Open the link locally, save the backup key, then finish registration.",flush=True)
