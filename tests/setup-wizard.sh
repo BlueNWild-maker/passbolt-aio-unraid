@@ -1,0 +1,58 @@
+#!/bin/bash
+set -Eeuo pipefail
+image=${1:-passbolt-aio:test}
+name=aio-wizard-$$
+net="$name-net"
+data=$(mktemp -d)
+cleanup(){ docker rm -f "$name" "$name-lan" "$name-proxy" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; sudo rm -rf "$data"; }
+trap cleanup EXIT
+trap 'docker logs "$name" 2>&1 | sed -E "s@/#[0-9a-f]{64}@/#[REDACTED]@g;s@(/setup/(install|start|recover)/)[^[:space:]]+@\1[REDACTED]@g" | tail -50 >&2 || true' ERR
+docker network create --subnet 172.30.240.0/24 "$net" >/dev/null
+docker run -d --name "$name-proxy" --network "$net" --ip 172.30.240.2 --entrypoint sleep "$image" 600 >/dev/null
+docker run -d --name "$name-lan" --network "$net" --ip 172.30.240.3 --entrypoint sleep "$image" 600 >/dev/null
+mkdir -p "$data/appdata"/{gpg,jwt}
+docker run -d --name "$name" --network "$net" --ip 172.30.240.4 -e AIO_TRANSPORT=proxy -e AIO_TRUSTED_PROXY_IP=172.30.240.2 -e APP_FULL_BASE_URL=https://passbolt.test -e AIO_ADMIN_EMAIL=admin@example.test -e AIO_SETUP_LAN=172.30.240.10/24 -e AIO_BACKUP_INTERVAL=0 -v "$data/appdata:/config" -v "$data/appdata/gpg:/etc/passbolt/gpg" -v "$data/appdata/jwt:/etc/passbolt/jwt" "$image" >/dev/null
+for ((i=0;i<180;i++)); do
+  if docker logs "$name" 2>&1 | grep 'LOCAL SETUP (30 minutes):' >/dev/null; then break; fi
+  [[ $(docker inspect -f '{{.State.Running}}' "$name") == true ]] || exit 1
+  sleep 2
+done
+token=$(docker logs "$name" 2>&1 | sed -nE 's@.*LOCAL SETUP \(30 minutes\): https://172\.30\.240\.10:8446/#([0-9a-f]{64})$@\1@p' | tail -1)
+[[ $token =~ ^[0-9a-f]{64}$ ]]
+origin=https://172.30.240.10:8446
+# Test-only TLS trust bypass; compare the exact certificate fingerprint first.
+expected=$(docker logs "$name" 2>&1 | sed -n 's/.*fingerprint: //p' | tail -1)
+actual=$(docker exec "$name-lan" bash -c 'openssl s_client -connect 172.30.240.4:8446 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256' | cut -d= -f2)
+[[ -n $expected && $actual == "$expected" ]]
+request(){ docker exec "$name-lan" curl -ksS --max-time 8 --connect-to 172.30.240.10:8446:172.30.240.4:8446 "$@"; }
+post(){ request -H "Origin: $origin" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data "$2" "$origin/$1"; }
+[[ $(request -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$origin/session") == 403 ]]
+[[ $(request -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.test' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data '{}' "$origin/session") == 403 ]]
+if docker exec "$name-proxy" curl -ksSf --max-time 4 --connect-to 172.30.240.10:8446:172.30.240.4:8446 "$origin/" >/dev/null 2>&1; then echo 'Proxy reached setup service' >&2; exit 1; fi
+[[ $(request -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data '{"saved":true}' "$origin/finish") == 409 ]]
+docker exec "$name" test -s /config/secrets/backup-key/pending-identity
+post session '{}' > "$data/session.json"
+python3 - "$data/session.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); assert d["pending"] and "AGE-SECRET-KEY-" in d["key"]
+PY
+(umask 077; post download '{}' > "$data/recovery.key")
+recipient=$(docker exec -i "$name" age-keygen -y < "$data/recovery.key")
+[[ $(docker exec "$name" passbolt-backup-key recipient) == "$recipient" ]]
+post finish '{"saved":true}' > "$data/finish.json"
+python3 - "$data/finish.json" <<'PY'
+import json,re,sys
+u=json.load(open(sys.argv[1]))["redirect"]
+assert re.fullmatch(r"https://passbolt\.test/setup/(?:install|start)/[0-9a-f-]{36}/[0-9a-f-]{36}",u)
+PY
+docker exec "$name" test ! -e /config/secrets/backup-key/pending-identity
+for ((i=0;i<20;i++)); do
+  if ! request -f "$origin/" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+if request -f "$origin/" >/dev/null 2>&1; then echo 'Setup port remained open' >&2; exit 1; fi
+docker exec "$name" passbolt-backup
+archive=$(sudo find "$data/appdata/backups" -name 'passbolt-manual-*.tar.gz.age' -type f | sort | tail -1)
+sudo cat "$archive" | docker run --rm -i --network none -v "$data/recovery.key:/run/age-key:ro" --entrypoint age "$image" -d -i /run/age-key | tar -tzf - | grep -Fx database.sql
+if docker logs "$name" 2>&1 | grep 'AGE-SECRET-KEY-' >/dev/null; then echo 'Secret leaked into logs' >&2; exit 1; fi
+echo 'Local TLS wizard: network denial, token and origin checks, key download, confirmation, redirect, shutdown and encrypted backup passed.'

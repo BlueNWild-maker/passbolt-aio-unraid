@@ -11,6 +11,7 @@ import pathlib
 import pwd
 import re
 import secrets
+import signal
 import socket
 import ssl
 import struct
@@ -238,6 +239,12 @@ def serve():
         print(f"AIO: Verify temporary HTTPS certificate SHA-256 fingerprint: {fingerprint}",flush=True)
         print("AIO: Keep this private log link secret. Never forward port 8446 to the internet.",flush=True)
         parent.settimeout(TTL+10)
+        def stop_child(*_):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        signal.signal(signal.SIGTERM, lambda *_: (stop_child(), os._exit(0)))
         try:
             if parent.recv(1)==b"C":
                 with (ROOT/"backup-key.lock").open("a") as lock:
@@ -252,6 +259,7 @@ def serve():
                         parent.sendall(b"Y")
                         print("AIO: Setup confirmed. Temporary service is closing.",flush=True)
         except (OSError,ValueError):
+            stop_child()
             print("AIO: Setup expired or failed; recovery key retained unless confirmation completed.",flush=True)
         finally:
             parent.close()
