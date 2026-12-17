@@ -5,6 +5,7 @@ source /usr/local/lib/aio/common.sh
 [[ ${AIO_BACKUP_INTERVAL:-} =~ ^[0-9]{1,8}$ ]] || fail 'Invalid backup interval'
 [[ ${AIO_BACKUP_RETENTION:-} =~ ^[1-9][0-9]{0,3}$ ]] || fail 'Invalid backup retention'
 normalize_optional_mail
+printf '\033[1;36mAIO: INITIALIZING STORAGE AND BACKUP KEYS\033[0m\n'
 export PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_FULLBASEURL_ENFORCE=true
 source /usr/local/lib/aio/transport.sh
 configure_transport
@@ -47,7 +48,14 @@ fi
 load_db
 if [[ ! -d /config/database/mysql ]]; then
   [[ -z $(ls -A /config/database) ]] || fail 'Incomplete database directory; inspect or restore, do not delete automatically.'
-  mariadb-install-db --no-defaults --user=mysql --datadir=/config/database --auth-root-authentication-method=socket --skip-test-db
+  echo 'AIO: Initializing MariaDB system tables.'
+  db_init_log=$(mktemp /tmp/aio-db-init.XXXXXXXX)
+  if ! mariadb-install-db --no-defaults --user=mysql --datadir=/config/database --auth-root-authentication-method=socket --skip-test-db >"$db_init_log"; then
+    cat "$db_init_log" >&2; rm -f "$db_init_log"; fail 'MariaDB initialization failed'
+  fi
+  # Keep unexpected diagnostics even on success; omit the stock post-install instructions.
+  sed '/^To start mariadbd at boot time/,$d' "$db_init_log"
+  rm -f "$db_init_log"
 fi
 mariadbd --no-defaults --user=mysql --datadir=/config/database --socket="$SOCKET" --pid-file=/run/mysqld/mysqld.pid --bind-address=127.0.0.1 --port=3306 --skip-name-resolve &
 db_pid=$!; app_pid=; backup_pid=; setup_pid=
@@ -71,6 +79,7 @@ for ((i=0;i<120;i++)); do
   sleep 1
 done
 $ready || fail 'MariaDB startup timed out'
+printf '\033[1;32mAIO: DATABASE READY\033[0m\n'
 if [[ ! -f /config/secrets/db-initialized ]]; then
   "${DB[@]}" <<SQL
 CREATE DATABASE IF NOT EXISTS passbolt CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -89,6 +98,7 @@ if [[ $("${DB[@]}" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE ta
   [[ -s /etc/passbolt/gpg/serverkey.asc && -s /etc/passbolt/gpg/serverkey_private.asc ]] || fail 'Existing database but GPG key files missing'
   /usr/local/lib/aio/backup.sh prestart
 fi
+printf '\033[1;36mAIO: STARTING PASSBOLT (initial migrations may take several minutes)\033[0m\n'
 # Keep diagnostics while summarizing a complete generic HTML 500 page.
 (umask 022; exec /docker-entrypoint.sh) > >(python3 -u /usr/local/lib/aio/log-filter.py) 2>&1 & app_pid=$!
 if [[ -n ${AIO_ADMIN_EMAIL:-} ]]; then

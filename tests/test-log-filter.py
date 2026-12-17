@@ -30,13 +30,20 @@ class FilterTest(unittest.TestCase):
 
     def test_unraid_candidate_port_mapping(self):
         import xml.etree.ElementTree as ET
-        root = ET.parse(pathlib.Path(__file__).resolve().parents[1] / "release/1.3.1/template.xml.txt").getroot()
+        root = ET.parse(pathlib.Path(__file__).resolve().parents[1] / "release/1.3.2/template.xml.txt").getroot()
+        self.assertEqual(root.findtext("Name"), "Passbolt-AIO")
+        configs = {c.attrib["Target"]: c for c in root.findall("Config")}
+        self.assertEqual(configs["AIO_TRANSPORT"].text, "proxy-standard")
+        self.assertEqual(configs["AIO_TRUSTED_PROXY_IP"].attrib["Display"], "advanced")
         ports = {c.attrib["Target"]: c for c in root.findall("Config") if c.attrib.get("Type") == "Port"}
         for port in ("8080", "8446"):
             self.assertEqual(ports[port].attrib["Display"], "always")
             self.assertEqual(ports[port].attrib["Mode"], "tcp")
             self.assertEqual(ports[port].text, port)
         self.assertEqual(root.findtext("WebUI"), "http://[IP]:[PORT:8080]/aio-webui")
+
+    def test_key_progress(self):
+        self.assertEqual(self.run_filter('..+*' * 40 + '\nerror: key creation failed\n'), 'error: key creation failed\n')
 
     def test_nonerror_and_incomplete(self):
         for raw in ('<html>ok</html>\n', '<head>\nunfinished\n', 'error: database unavailable\n', '<html>' + 'x' * 140000 + '\n'):
