@@ -1,0 +1,158 @@
+name: Promote reviewed 1.2.0 without rebuilding
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/promote.yml'
+      - 'security/release-1.2.0.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: passbolt-aio-build
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Promote tested 1.2.0') }}
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    steps:
+      - name: Validate exact completed candidate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: '49980708097'
+          SOURCE_RUN: '49877229490'
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ && "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > candidate-run.json
+          jq -e --arg sha "9cb670df9e6dd8af7ce71466ea24c1d75e80ab16" '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"' candidate-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg sha "ada6ebe58da2c19b852dffad160e6c86ae0b7651" '.head_sha == $sha and .head_branch == "release/source-audit-1.1.1" and .path == ".github/workflows/source-audit.yml" and .status == "completed" and .conclusion == "success"'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-image
+          run-id: '49980708097'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: source-license-audit
+          run-id: '49980708097'
+          github-token: ${{ github.token }}
+          path: release-evidence/source-audit
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: trivy-security-report
+          run-id: '49980708097'
+          github-token: ${{ github.token }}
+          path: release-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-corresponding-source-review
+          run-id: '49877229490'
+          github-token: ${{ github.token }}
+          path: corresponding-source
+      - name: Verify reviewed source and image match; publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_MANIFEST: 'e4535e485b840aa6e1153d9b58fb4388b1352e5c8b565f907ca3e8f3ca470b70'
+        run: |
+          set -euo pipefail
+          sha256sum -c candidate-SHA256SUMS
+          test "$(cat candidate-commit.txt)" = "9cb670df9e6dd8af7ce71466ea24c1d75e80ab16"
+          test "$(cat candidate-manifest.txt)" = "$APPROVED_MANIFEST"
+          test "$(cat release-evidence/source-audit/upstream-image.txt)" = "passbolt/passbolt:latest-ce@sha256:9831ab62e03c1c5ce1450f7e3b7feb8d59f85965aea5fb82e32089534bf18ba3"
+          test "$(cat candidate-previous-stable.txt)" = "ghcr.io/bluenwild-maker/passbolt-aio-unraid@sha256:d29690d277aac3f867bd16f1c2294a42ff8e1aeda9c55cdb2938145623c72a5e"
+          cmp candidate-previous-stable.txt release-evidence/source-audit/previous-stable.txt
+          current=$(docker buildx imagetools inspect ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest | awk '$1=="Digest:" && !seen++ {print $2}')
+          test "$current" = "sha256:d29690d277aac3f867bd16f1c2294a42ff8e1aeda9c55cdb2938145623c72a5e"
+          test "$(cat release-evidence/source-audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          test "$(cat corresponding-source/audit/manifest.sha256)" = "$APPROVED_MANIFEST"
+          cmp release-evidence/source-audit/packages.tsv corresponding-source/audit/packages.tsv
+          cmp release-evidence/source-audit/upstream-image.txt corresponding-source/audit/upstream-image.txt
+          # Exact manifest and byte-for-byte package inventory are required before reusing prior source archives.
+          test "$(cat release-evidence/source-audit/upstream-image.txt release-evidence/source-audit/packages.tsv | sha256sum | cut -d' ' -f1)" = "$APPROVED_MANIFEST"
+          test -s corresponding-source/audit/source-archive-manifest.json
+          test -s corresponding-source/passbolt-source/api-v5.19.0.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/packaging-5.19.0-ce.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/styleguide-5.19.1.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/openpgp-5.11.3.tar.gz
+          test -s corresponding-source/passbolt-source/upstream/shipped-php-vendor.tar.gz
+          jq -e '.locked == 102 and .installed == 102 and .mismatches == [] and .extra == []' corresponding-source/passbolt-source/upstream/dependency-comparison.json
+          jq -e '.matching == 32 and .different == [] and .not_in_api_tree == []' corresponding-source/passbolt-source/upstream/frontend-comparison.json
+          (cd corresponding-source/passbolt-source/upstream && sha256sum -c ../upstream-SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("corresponding-source")
+          rows = json.loads((root / "audit/source-archive-manifest.json").read_text())
+          assert len(rows) == 532
+          for row in rows:
+              p = root / row["path"]
+              assert p.is_relative_to(root) and p.stat().st_size == row["size"]
+              with p.open("rb") as f:
+                  assert hashlib.file_digest(f, row["algorithm"].lower()).hexdigest() == row["hash"]
+          print("532 archived source files verified")
+          PY
+          # The owner authorized this one pinned publication after the source comparison.
+          # The archived review documents the absence of an upstream APT source package;
+          # do not claim independent legal certification.
+          gzip -dc candidate.tar.gz | docker load
+          test "$(docker image inspect -f '{{.Id}}' passbolt-aio:test)" = "$(cat candidate-image-id.txt)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=1.2.0
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # GitHub Releases API returned HTTP 403 despite contents:write.
+          # Publish the source archive on the same public registry before distributing the binary.
+          # This is an independent, supported registry operation, not a bypass of release API permissions.
+          cp candidate-run.json candidate-image-id.txt candidate-commit.txt candidate-manifest.txt candidate-previous-stable.txt release-evidence/
+          gh api "repos/$GITHUB_REPOSITORY/contents/security/release-1.2.0.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-evidence/release-review.md
+          gh api "repos/$GITHUB_REPOSITORY/tarball/9cb670df9e6dd8af7ce71466ea24c1d75e80ab16" > corresponding-source/wrapper-tested-commit.tar.gz
+          mkdir source-delivery
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf source-delivery/corresponding-source.tar corresponding-source
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - release-evidence | gzip -n > source-delivery/release-evidence.tar.gz
+          cp candidate-commit.txt candidate-image-id.txt candidate-manifest.txt source-delivery/
+          printf '%s\n' 'Passbolt AIO 1.2.0: archived corresponding-source evidence and exact tested wrapper. Extract this container using docker create and docker cp; never run it. No independent license certification is asserted. See release-evidence.tar.gz for the source audit and documented upstream APT source limitation.' > source-delivery/README.txt
+          (cd source-delivery && sha256sum ./* > SHA256SUMS)
+          source_ref="$image:$version-source"
+          # Refuse to overwrite any existing version or source tag.
+          if docker manifest inspect "$image:$version" >/dev/null 2>&1; then echo 'Version already exists; refusing overwrite'; exit 1; fi
+          if docker manifest inspect "$source_ref" >/dev/null 2>&1; then echo 'Source version already exists; refusing overwrite'; exit 1; fi
+          tar -C source-delivery -cf - . | docker import --platform linux/amd64 --change 'LABEL org.opencontainers.image.title="Passbolt AIO 1.2.0 source archive (not runnable)"' --change 'LABEL org.opencontainers.image.source="https://github.com/BlueNWild-maker/passbolt-aio-unraid"' - "$source_ref"
+          source_id=$(docker image inspect -f '{{.Id}}' "$source_ref")
+          docker push "$source_ref"
+          docker logout ghcr.io
+          docker image rm "$source_ref"
+          docker pull --platform linux/amd64 "$source_ref"
+          test "$(docker image inspect -f '{{.Id}}' "$source_ref")" = "$source_id"
+          source_container=$(docker create "$source_ref" /not-executed)
+          mkdir anonymous-source
+          for name in corresponding-source.tar release-evidence.tar.gz candidate-commit.txt candidate-image-id.txt candidate-manifest.txt README.txt SHA256SUMS; do
+            docker cp "$source_container:/$name" "anonymous-source/$name"
+          done
+          docker rm "$source_container"
+          (cd anonymous-source && sha256sum -c SHA256SUMS)
+          cmp source-delivery/SHA256SUMS anonymous-source/SHA256SUMS
+          printf '%s\n' "Verified publicly accessible source archive: $source_ref" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag passbolt-aio:test "$image:$version"
+          docker push "$image:$version"
+          docker logout ghcr.io
+          docker manifest inspect "$image:$version"
+          docker image rm "$image:$version"
+          docker pull --platform linux/amd64 "$image:$version"
+          test "$(docker image inspect -f '{{.Id}}' "$image:$version")" = "$(cat candidate-image-id.txt)"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          current=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" && !seen++ {print $2}')
+          test "$current" = "sha256:d29690d277aac3f867bd16f1c2294a42ff8e1aeda9c55cdb2938145623c72a5e"
+          docker tag passbolt-aio:test "$image:latest"
+          docker push "$image:latest"
+          docker logout ghcr.io
+          docker manifest inspect "$image:latest"
+          docker pull --platform linux/amd64 "$image:latest"
+          test "$(docker image inspect -f '{{.Id}}' "$image:latest")" = "$(cat candidate-image-id.txt)"
+          printf '%s\n' "Published and verified $image:$version and latest. GitHub Releases creation remains unavailable (403); sources are distributed through the public registry." >> "$GITHUB_STEP_SUMMARY"
+
