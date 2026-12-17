@@ -32,11 +32,11 @@ Open **Docker → Add Container → Passbolt-AIO**.
 
 ### Configuration
 
-Select the dedicated Docker network shared with your reverse proxy and enter the final HTTPS URL (no trailing slash), initial administrator email, fixed proxy IPv4 and the Unraid LAN IPv4 with its prefix. Keep default appdata paths. Other settings are under Advanced View. Do not expose MariaDB or the Unraid management interface. Public HTTPS is supported; VPN is optional. Review SECURITY.md before deployment.
+Select the dedicated Docker network shared with your reverse proxy and enter the final HTTPS URL (no trailing slash), initial administrator email, fixed proxy IPv4 and the Unraid LAN IPv4. Keep default appdata paths. Other settings are under Advanced View. Do not expose MariaDB or the Unraid management interface. Public HTTPS is supported; VPN is optional. Review SECURITY.md before deployment.
 
 ### Local setup wizard (recommended)
 
-- Enter **Setup LAN IP / prefix** as the Unraid server's private IPv4 and actual subnet prefix, e.g. 192.168.1.10/24. Supported prefixes /16–/30 within RFC1918. The address must be the one your browser can reach.
+- Enter **Unraid LAN IP**, e.g. 192.168.1.10. This must be the private IPv4 address your browser can reach. The setup service defaults to /24 (255.255.255.0); no subnet input is needed for typical home networks. Advanced: if your actual LAN uses another mask, append the correct prefix to the same IP, e.g. 192.168.1.10/25 (supported /16–/30 within RFC1918). This is an application-level source filter, not automatic detection of the host subnet.
 - Keep host TCP 8446 mapped to container TCP 8446. Use a user-defined bridge network; with macvlan/ipvlan the container has its own IP and the example host mapping may not apply. If the port is occupied, use manual fallback rather than silently changing the URL. Restrict TCP 8446 to your LAN at the host/router firewall, and never publish it through a public proxy or port forward. Docker port publishing alone does not provide a LAN boundary. The service additionally rejects sources outside the configured subnet and the known proxy/gateway IPs; NAT or routing can change the observed source.
 - Open the private LOCAL SETUP URL in the Docker log. It uses a temporary self-signed HTTPS certificate. In the browser's certificate details, compare the SHA-256 fingerprint to the log before allowing the connection. If the browser cannot verify it, use the manual fallback; never accept an unmatched certificate. The token is a temporary bearer credential, so restrict access to Docker logs.
 - Download the backup key, save it and a second copy off-server, tick the confirmation and continue. The checkbox confirms your action, not the physical location of the saved copy. After confirmation the temporary private file is removed, the service closes and the browser redirects to Passbolt registration. If already using your own public recipient, there is no private backup key to download.
@@ -77,7 +77,7 @@ In Advanced View set `AIO_TRANSPORT=direct`. Add a Port mapping for container TC
 
 ### Manual first login and key export
 
-Leave Setup LAN IP / prefix blank (and remove setup port 8446) to disable the local wizard. Use the manual backup key export described above. Once the container is healthy, retrieve the private invitation in the Unraid terminal (if the file is not ready yet, check again after initialization):
+Leave Unraid LAN IP blank (and remove setup port 8446) to disable the local wizard. Use the manual backup key export described above. Once the container is healthy, retrieve the private invitation in the Unraid terminal (if the file is not ready yet, check again after initialization):
 
 ```sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt

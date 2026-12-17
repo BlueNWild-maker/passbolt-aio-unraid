@@ -66,11 +66,15 @@ openSetup();
 """
 
 def config():
-    address = ipaddress.IPv4Interface(os.environ["AIO_SETUP_LAN"])
+    # Normal setup needs only the server IPv4. A narrower or different local
+    # subnet may be supplied explicitly by advanced users. Never infer the
+    # host subnet from Docker's isolated network.
+    raw = os.environ["AIO_SETUP_LAN"].strip()
+    address = ipaddress.IPv4Interface(raw if "/" in raw else raw + "/24")
     if not any(address.network.subnet_of(n) for n in PRIVATE):
         raise ValueError("setup network must be an RFC1918 IPv4 subnet")
     if address.network.prefixlen < 16 or address.network.prefixlen > 30 or address.ip in (address.network.network_address, address.network.broadcast_address):
-        raise ValueError("use the Unraid LAN IPv4 with its prefix, /16 through /30")
+        raise ValueError("use the Unraid LAN IPv4 (default /24; optional /16 through /30)")
     proxy = os.environ.get("AIO_TRUSTED_PROXY_IP", "")
     denied = {ipaddress.IPv4Address(proxy)} if proxy else set()
     # Do not trust a gateway or proxy source even if the configured LAN overlaps it.

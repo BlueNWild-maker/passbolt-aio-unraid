@@ -7,11 +7,32 @@ data=$(mktemp -d)
 cleanup(){ docker rm -f "$name" "$name-lan" "$name-proxy" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; sudo rm -rf "$data"; }
 trap cleanup EXIT
 trap 'docker logs "$name" 2>&1 | sed -E "s@/#[0-9a-f]{64}@/#[REDACTED]@g;s@(/setup/(install|start|recover)/)[^[:space:]]+@\1[REDACTED]@g" | tail -50 >&2 || true' ERR
+# A bare IPv4 must use the /24 default, not the Python /32 default.
+docker run --rm -i --network none --entrypoint python3 "$image" - <<'PY'
+import os, sys
+sys.path.insert(0, "/usr/local/lib/aio")
+import setup
+os.environ.pop("AIO_TRUSTED_PROXY_IP", None)
+for value, expected in (("192.168.1.10", "192.168.1.0/24"),
+                        ("192.168.1.10/25", "192.168.1.0/25"),
+                        ("10.0.2.10", "10.0.2.0/24")):
+    os.environ["AIO_SETUP_LAN"] = value
+    address, denied = setup.config()
+    assert str(address.network) == expected
+for value in ("8.8.8.8", "192.168.1.10/8", "192.168.1.10/32", "192.168.1.0"):
+    os.environ["AIO_SETUP_LAN"] = value
+    try:
+        setup.config()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid LAN configuration accepted")
+PY
 docker network create --subnet 172.30.240.0/24 "$net" >/dev/null
 docker run -d --name "$name-proxy" --network "$net" --ip 172.30.240.2 --entrypoint sleep "$image" 600 >/dev/null
 docker run -d --name "$name-lan" --network "$net" --ip 172.30.240.3 --entrypoint sleep "$image" 600 >/dev/null
 mkdir -p "$data/appdata"/{gpg,jwt}
-docker run -d --name "$name" --network "$net" --ip 172.30.240.4 -e AIO_TRANSPORT=proxy -e AIO_TRUSTED_PROXY_IP=172.30.240.2 -e APP_FULL_BASE_URL=https://passbolt.test -e AIO_ADMIN_EMAIL=admin@example.test -e AIO_SETUP_LAN=172.30.240.10/24 -e AIO_BACKUP_INTERVAL=0 -v "$data/appdata:/config" -v "$data/appdata/gpg:/etc/passbolt/gpg" -v "$data/appdata/jwt:/etc/passbolt/jwt" "$image" >/dev/null
+docker run -d --name "$name" --network "$net" --ip 172.30.240.4 -e AIO_TRANSPORT=proxy -e AIO_TRUSTED_PROXY_IP=172.30.240.2 -e APP_FULL_BASE_URL=https://passbolt.test -e AIO_ADMIN_EMAIL=admin@example.test -e AIO_SETUP_LAN=172.30.240.10 -e AIO_BACKUP_INTERVAL=0 -v "$data/appdata:/config" -v "$data/appdata/gpg:/etc/passbolt/gpg" -v "$data/appdata/jwt:/etc/passbolt/jwt" "$image" >/dev/null
 for ((i=0;i<180;i++)); do
   if docker logs "$name" 2>&1 | grep 'LOCAL SETUP (30 minutes):' >/dev/null; then break; fi
   [[ $(docker inspect -f '{{.State.Running}}' "$name") == true ]] || exit 1

@@ -9,7 +9,7 @@ Inoffizielles Passbolt CE mit integrierter MariaDB, Ersteinrichtung im Browser u
 ## Schnellstart
 
 1. **Apps → Passbolt-AIO → Install**. Dediziertes Docker-Netzwerk des Reverse Proxys auswählen.
-2. HTTPS-Adresse, Admin-E-Mail, Proxy-IPv4 und Unraid-LAN-IP mit Präfix eingeben (z. B. 192.168.1.10/24).
+2. HTTPS-Adresse, Admin-E-Mail, Proxy-IPv4 und Unraid-LAN-IP eingeben (z. B. 192.168.1.10).
 3. Standardpfade und Setup-Port 8446 beibehalten. Vertrauenswürdiges HTTPS am Proxy einrichten, HTTP an Passbolt-AIO:8080 weiterleiten. Setup-Port 8446 per Host-/Router-Firewall aufs LAN beschränken; beide internen Ports niemals ins Internet weiterleiten.
 4. Container starten, **Logs** öffnen und privaten **LOCAL SETUP**-Link aufrufen. SHA-256-Fingerabdruck des temporären Zertifikats mit dem Log abgleichen, bevor es akzeptiert wird.
 5. Backup-Schlüssel herunterladen, extern sichern, bestätigen und Passbolt-Registrierung abschließen. Auch das persönliche Recovery Kit sichern.

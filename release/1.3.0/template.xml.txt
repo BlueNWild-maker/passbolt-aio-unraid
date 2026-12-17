@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <ExtraParams>--security-opt=no-new-privileges:true --stop-timeout=60</ExtraParams>
   <Icon>https://raw.githubusercontent.com/bluenwild-maker/passbolt-aio-unraid/main/icon.png</Icon>
-  <Overview>Unofficial Passbolt CE with integrated MariaDB, browser setup and automatic encrypted backups. Select your proxy Docker network, enter HTTPS URL, admin email, proxy IPv4 and Unraid LAN IP/prefix. Open LOCAL SETUP in the private Docker log, verify the temporary HTTPS certificate, download and confirm the recovery key, then register. Port 8446 is temporary; restrict it to your LAN and never forward it publicly. See Read Me First. Independent project, not affiliated with Passbolt SA.</Overview>
+  <Overview>Unofficial Passbolt CE with integrated MariaDB, browser setup and automatic encrypted backups. Select your proxy Docker network, enter HTTPS URL, admin email, proxy IPv4 and Unraid LAN IP. Open LOCAL SETUP in the private Docker log, verify the temporary HTTPS certificate, download and confirm the recovery key, then register. Port 8446 is temporary; restrict it to your LAN and never forward it publicly. See Read Me First. Independent project, not affiliated with Passbolt SA.</Overview>
   <Project>https://github.com/bluenwild-maker/passbolt-aio-unraid</Project>
   <Support>https://github.com/bluenwild-maker/passbolt-aio-unraid/issues</Support>
   <TemplateURL>https://raw.githubusercontent.com/BlueNWild-maker/passbolt-aio-unraid/main/unraid/my-Passbolt-AIO.xml</TemplateURL>
@@ -20,7 +20,7 @@
   <DefaultTagDescription>Stable release channel</DefaultTagDescription>
   <License>AGPL-3.0 (upstream); MIT (wrapper); other component licenses apply</License>
   <Config Name="Local Setup Port" Target="8446" Default="8446" Mode="tcp" Description="Temporary HTTPS setup only. Keep 8446; restrict to the LAN at the host/router firewall. Never forward publicly. Remove if using manual setup." Type="Port" Display="advanced" Required="false" Mask="false">8446</Config>
-  <Config Name="Setup LAN IP / prefix" Target="AIO_SETUP_LAN" Default="" Description="Unraid private LAN IPv4 with its subnet prefix, e.g. 192.168.1.10/24. Enables temporary local browser setup. Blank uses manual setup. Verify the TLS fingerprint and open the private LOCAL SETUP link in Logs." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Unraid LAN IP" Target="AIO_SETUP_LAN" Default="" Description="Local IPv4 address of your Unraid server, e.g. 192.168.1.10. Enables temporary browser setup. Blank uses manual setup. Open LOCAL SETUP in Logs; see Read Me First." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Application URL" Target="APP_FULL_BASE_URL" Default="" Description="Required. Final HTTPS URL, e.g. https://vault.example.org. No trailing slash. Must match DNS and the trusted certificate." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/passbolt-aio" Mode="rw" Description="Persistent database, settings and backups. Keep private; preserve during updates. Default /mnt/user/appdata/passbolt-aio." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio</Config>
   <Config Name="GPG Keys" Target="/etc/passbolt/gpg" Default="/mnt/user/appdata/passbolt-aio/gpg" Mode="rw" Description="Persistent server OpenPGP keys. Preserve during updates and restore." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/passbolt-aio/gpg</Config>
