@@ -1,0 +1,50 @@
+name: Publish GitHub release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-notes.yml'
+      - 'release/1.3.2/GITHUB-RELEASE.md'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: passbolt-aio-release-notes
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify published release before creating metadata
+        run: |
+          set -euo pipefail
+          image=ghcr.io/bluenwild-maker/passbolt-aio-unraid
+          expected=sha256:e8cc53e93e8902542aa16ea8b327520bcd8fa8ad78c5294f7275a87d848272f0
+          for tag in 1.3.2 latest; do
+            actual=$(docker buildx imagetools inspect "$image:$tag" | awk '$1=="Digest:" && !seen++ {print $2}')
+            test "$actual" = "$expected"
+          done
+          docker manifest inspect "$image:1.3.2-source" >/dev/null
+          grep -Fx "Published stable digest: $expected" security/release-1.3.2.md
+          grep -F '<DefaultTagDescription>Stable release 1.3.2</DefaultTagDescription>' unraid/my-Passbolt-AIO.xml
+      - name: Create official GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=v1.3.2
+          revision=c9424b5c82f12bdd25811d1bc5cb075c10e700eb
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            test "$(git rev-parse "$version^{commit}")" = "$revision"
+          fi
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; no changes made.'
+            exit 0
+          fi
+          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "$revision" --title "Passbolt-AIO 1.3.2" --notes-file release/1.3.2/GITHUB-RELEASE.md --latest
+          gh release view "$version" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
