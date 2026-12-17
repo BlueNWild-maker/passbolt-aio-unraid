@@ -1,12 +1,14 @@
 # Passbolt-AIO — Read Me First
 
-**New installation:** Choose the dedicated Docker network of your reverse proxy.
+**Before installing:** You need a reverse proxy (e.g. Nginx Proxy Manager) with HTTPS. Use its dedicated Docker network.
 
-1. Enter your HTTPS URL, administrator email, fixed proxy IPv4 and Unraid LAN IP (e.g. 192.168.1.10).
-2. Keep the default paths and local setup port 8446. Configure the reverse proxy for HTTP to Passbolt-AIO:8080 with trusted HTTPS. Never forward port 8446 or 8080 to the internet; restrict 8446 at the host/router firewall to your LAN.
-3. Start the container. Open **Logs** and follow the private **LOCAL SETUP** link (30 minutes). Check the temporary HTTPS certificate fingerprint against the log before accepting it.
-4. Download the backup recovery key, save it off-server and confirm. Continue to Passbolt registration; save its personal recovery kit.
+1. Fill in the four fields: **Application URL**, **Initial Admin Email**, **Trusted Proxy IPv4**, **Unraid LAN IP**. Leave the other settings unchanged.
+2. In your proxy, forward your HTTPS address to Passbolt-AIO, HTTP port 8080. Keep setup port 8446 accessible only from your home network. Never forward either port from the internet.
+3. Click Apply. Open the container's **Logs** and follow **LOCAL SETUP** from a computer on the same local network. Verify the temporary certificate using the [certificate guide](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md#check-the-setup-certificate).
+4. Download the backup key, save it away from Unraid, confirm and finish Passbolt registration. Save the personal recovery kit too.
 
-The temporary setup service stops after confirmation or expiry. Keep the log link private. Restart before registration is completed to get a new link. Blank LAN IP uses the [manual fallback](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md#manual-first-login-and-key-export).
+Link expired? Restart before finishing registration. Keep the link private.
 
-**Updating?** Keep existing transport, paths and recipient. [Full setup / recovery](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md) · [Deutsch](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/README.de.md) · [Security](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/SECURITY.md)
+**Updating?** Back up first; keep existing settings and keys.
+
+[Full guide / troubleshooting / recovery](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/INSTALLATION.md) · [Deutsch](https://github.com/BlueNWild-maker/passbolt-aio-unraid/blob/main/README.de.md)

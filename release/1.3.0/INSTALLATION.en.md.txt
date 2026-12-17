@@ -6,20 +6,50 @@ Unofficial Passbolt CE with integrated MariaDB, automated encrypted backups and 
 
 [Quick start](README.md) · [Deutsch](INSTALLATION.de.md) · [Security](SECURITY.md) · [Licenses and sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
-## Installation
+## Install with Community Applications
 
-### Community Applications (recommended)
+You need an Unraid x86-64 server, a working reverse proxy with trusted HTTPS, and a dedicated Docker bridge network shared by the proxy and Passbolt. The proxy provides the secure address used to open Passbolt in your browser. If you have not set one up, ask your network administrator or use the advanced direct HTTPS option below.
 
-1. Open the **Apps** tab in Unraid.
-2. Search for **Passbolt-AIO** (BlueN.Wild's Repository).
-3. Click **Install** and configure the template as described below.
+Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 
-If the app is not shown, refresh Community Applications.
+### Four settings
+
+| Field | What to enter |
+| --- | --- |
+| Application URL | The secure address you will use for Passbolt, e.g. https://vault.example.org (no trailing slash). |
+| Initial Admin Email | Your email address for the first administrator account. |
+| Trusted Proxy IPv4 | The proxy container's fixed IP on the shared Docker network, not the Unraid host IP. See its network details in the Docker tab. |
+| Unraid LAN IP | The local IPv4 you normally use to open Unraid, e.g. 192.168.1.10. |
+
+Leave the other settings unchanged. Keep host and container setup port 8446. In the reverse proxy set the destination to the Passbolt-AIO container (name or IP), scheme HTTP and port 8080. Enable trusted HTTPS for the Application URL. Do not publish port 8080. Restrict port 8446 to your LAN at the host/router firewall before starting; do not forward it through the router or public proxy. A Docker port mapping alone does not ensure this restriction.
+
+### Open the setup page
+
+1. Click **Apply**, then open the Docker tab. Click the Passbolt-AIO icon and select **Logs**.
+2. When **LOCAL SETUP** appears, open the complete link on a device with the same first three IP address blocks as Unraid. Keep the link private: it allows access to your recovery key for 30 minutes.
+3. [Check the temporary certificate](#check-the-setup-certificate). Click **Download recovery key**. Store the file somewhere other than Unraid, with a second safe copy. Tick the confirmation and continue. If you supplied your own public backup key, there is nothing to download.
+4. The temporary key file is removed after your confirmation and the setup service stops. Complete Passbolt registration, save your personal recovery kit, and configure email (SMTP) in Passbolt. The checkbox cannot verify where the downloaded file was saved.
+
+**Two different keys:** The backup key unlocks encrypted server backups. Your personal Passbolt recovery kit restores your account access. Keep both safe; do not share either. File removal does not guarantee physical erasure from SSDs or snapshots; protect any copies of the pending key.
+
+### Check the setup certificate
+
+The temporary page uses its own self-signed HTTPS certificate. Your browser may warn that it is not trusted. Open the certificate information in your browser and compare its SHA-256 fingerprint (the unique certificate identifier) with the fingerprint in the private Docker log. Only accept an exact match. If your browser cannot show the fingerprint before accepting, or it differs, stop and use the manual setup below. Never ignore an unmatched certificate warning.
+
+### If setup does not work
+
+| Problem | What to do |
+| --- | --- |
+| No LOCAL SETUP link | Wait for startup; check the email and local IP fields and the log. |
+| Link expired | Restart before completing administrator registration; use the new link and certificate. |
+| Cannot open the page | Check port 8446, the LAN firewall, and that your device is on the same local address range. Known proxy/gateway IPs are refused. NAT/routing may change the observed source. |
+| Port occupied or unusual network | Use the manual setup below. The default mapping assumes a shared bridge network, not macvlan/ipvlan. |
+| Admin already registered | Use the normal Application URL; the setup wizard is not for existing active accounts. Use manual key export if still pending. |
+
+Remove the setup port mapping after registration if desired. Never share the log link, invite or keys. Do not expose MariaDB or Unraid management to the internet.
 
 <details>
-<summary>Alternative: manual template installation</summary>
-
-Run on the Unraid terminal:
+<summary>Advanced: manually install the Unraid template</summary>
 
 ```sh
 mkdir -p /boot/config/plugins/dockerMan/templates-user
@@ -30,19 +60,7 @@ Open **Docker → Add Container → Passbolt-AIO**.
 
 </details>
 
-### Configuration
-
-Select the dedicated Docker network shared with your reverse proxy and enter the final HTTPS URL (no trailing slash), initial administrator email, fixed proxy IPv4 and the Unraid LAN IPv4. Keep default appdata paths. Other settings are under Advanced View. Do not expose MariaDB or the Unraid management interface. Public HTTPS is supported; VPN is optional. Review SECURITY.md before deployment.
-
-### Local setup wizard (recommended)
-
-- Enter **Unraid LAN IP**, e.g. 192.168.1.10. This must be the private IPv4 address your browser can reach. Use a device on the same local network; the setup service limits connections to addresses with the same first three octets. If that is not possible, use the manual setup.
-- Keep host TCP 8446 mapped to container TCP 8446. Use a user-defined bridge network; with macvlan/ipvlan the container has its own IP and the example host mapping may not apply. If the port is occupied, use manual fallback rather than silently changing the URL. Restrict TCP 8446 to your LAN at the host/router firewall, and never publish it through a public proxy or port forward. Docker port publishing alone does not provide a LAN boundary. The service additionally rejects sources outside this local address range and the known proxy/gateway IPs; NAT or routing can change the observed source.
-- Open the private LOCAL SETUP URL in the Docker log. It uses a temporary self-signed HTTPS certificate. In the browser's certificate details, compare the SHA-256 fingerprint to the log before allowing the connection. If the browser cannot verify it, use the manual fallback; never accept an unmatched certificate. The token is a temporary bearer credential, so restrict access to Docker logs.
-- Download the backup key, save it and a second copy off-server, tick the confirmation and continue. The checkbox confirms your action, not the physical location of the saved copy. After confirmation the temporary private file is removed, the service closes and the browser redirects to Passbolt registration. If already using your own public recipient, there is no private backup key to download.
-- After 30 minutes the service expires. Restart before completing administrator registration to generate a fresh setup token and certificate. If the admin is already active or the network cannot be reached, use the manual fallback. The setup port can be removed after successful registration. The backup identity is never printed in the log.
-
-### Encrypted backups — automatic
+### Manual backup key export
 
 Normal fresh installations use the wizard above. The following manual export and confirmation procedure is an alternative for advanced users or networks where the local wizard cannot be safely reached.
 
@@ -60,24 +78,24 @@ Install [age](https://github.com/FiloSottile/age) on that computer. After making
 ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key challenge' | age -d -i passbolt-backup.key | ssh root@YOUR_UNRAID_IP 'docker exec -i Passbolt-AIO passbolt-backup-key confirm'
 ```
 
-The server removes its temporary private copy only after successful proof. Store the identity securely off-host and make a separate backup. Check status with `docker exec Passbolt-AIO passbolt-backup-key status`. A server administrator can also export the pending identity through a private local console. Never post it or use Docker logs. File removal is not guaranteed secure erasure on SSDs or snapshots; exclude pending private key material from ordinary appdata snapshots and treat any existing copies as sensitive.
+In this manual method, the server removes its temporary private copy only after successful proof. Store the identity securely off-host and make a separate backup. Check status with `docker exec Passbolt-AIO passbolt-backup-key status`. A server administrator can also export the pending identity through a private local console. Never post it or use Docker logs. File removal is not guaranteed secure erasure on SSDs or snapshots; exclude pending private key material from ordinary appdata snapshots and treat any existing copies as sensitive.
 
 Advanced: supply your own public age1 recipient instead; no private key is generated. Existing installations must keep their original recipient. Restore into new appdata using the original public recipient (`age-keygen -y passbolt-backup.key`). An existing saved recipient cannot be silently changed; if the saved state is missing, provide the original public recipient. An older installation without a saved recipient must be supplied with its original public key before startup.
 
-### HTTPS — reverse proxy (recommended default)
+### Advanced: reverse proxy settings
 
 - Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the reverse proxy's fixed IPv4 address on a dedicated Docker network.
 - Connect both containers to that network. Remove Passbolt application host-port and TLS-file mappings; only the temporary local setup port may remain.
 - Configure the proxy (e.g. Nginx Proxy Manager) to forward HTTP to Passbolt's container name/IP on port 8080. Terminate trusted HTTPS at the proxy and set the final HTTPS URL in Passbolt.
 - Never expose the backend HTTP port to the internet or use it across untrusted hosts/networks. Only the configured proxy IP is allowed.
 
-### HTTPS — direct mode (advanced)
+### Advanced: direct HTTPS
 
 In Advanced View set `AIO_TRANSPORT=direct`. Add a Port mapping for container TCP 443 (host port e.g. 8445). Add two read-only Path mappings: trusted fullchain PEM to `/etc/ssl/certs/certificate.crt` and matching private key PEM to `/etc/ssl/certs/certificate.key`. Use the exact browser HTTPS origin, including any nonstandard port. Arrange certificate renewal externally.
 
 ### Manual first login and key export
 
-Leave Unraid LAN IP blank (and remove setup port 8446) to disable the local wizard. Use the manual backup key export described above. Once the container is healthy, retrieve the private invitation in the Unraid terminal (if the file is not ready yet, check again after initialization):
+Leave Unraid LAN IP blank (and remove setup port 8446) to disable the local wizard. Use the [manual backup key export](#manual-backup-key-export) described above. Once the container is healthy, retrieve the private invitation in the Unraid terminal (if the file is not ready yet, check again after initialization):
 
 ```sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
@@ -92,11 +110,11 @@ The default appdata, GPG and JWT mounts are required. If you change the appdata 
 
 ## Backups and updates
 
-When upgrading 1.1.1, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations only. Back up first.
+When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations only. Back up first.
 
 Keep the three persistent mounts private: `/config`, `/etc/passbolt/gpg` and `/etc/passbolt/jwt`. Default appdata: `/mnt/user/appdata/passbolt-aio`. The database and keys must survive container replacement.
 
-Backups are encrypted with the configured age recipient, run daily by default and before startup against an existing database. Copy archives from `/config/backups` off-host. Daily archives are retained for 30 days by default; review manual and pre-start archives separately. Create a manual backup:
+Backups are encrypted with the configured age recipient, run daily by default and before startup against an existing database. Copy archives from `/config/backups` (default Unraid path: `/mnt/user/appdata/passbolt-aio/backups`) to separate storage. Daily archives are retained for 30 days by default; review manual and pre-start archives separately. Create a manual backup:
 
 ```sh
 docker exec Passbolt-AIO passbolt-backup

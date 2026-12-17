@@ -1,25 +1,25 @@
 # Passbolt CE AIO for Unraid
 
-Unofficial Passbolt CE with integrated MariaDB, browser-based first-time setup and automatic encrypted backups. No separate database container or Compose.
+Your own Passbolt password manager, with MariaDB included, browser setup and automatic encrypted backups. No separate database container or Docker Compose.
 
 **Stable: 1.3.0** · Community Applications · x86-64
 
-[Deutsch](README.de.md) · [Setup and recovery](INSTALLATION.md) · [Security](SECURITY.md) · [Sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
+[Deutsch](README.de.md) · [Full guide](INSTALLATION.md) · [Security](SECURITY.md) · [Sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
-## Quick start
+## Install
 
-1. **Apps → Passbolt-AIO → Install**. Select the dedicated Docker network shared with your reverse proxy.
-2. Enter HTTPS URL, admin email, proxy IPv4 and Unraid LAN IP (e.g. 192.168.1.10).
-3. Keep default paths and setup port 8446. Configure trusted HTTPS at the proxy, forwarding HTTP to Passbolt-AIO:8080. Restrict setup port 8446 to the LAN at the host/router firewall; never forward either backend port to the internet.
-4. Start and open **Logs**. Follow the private **LOCAL SETUP** link. Verify the temporary certificate SHA-256 fingerprint shown in the log before accepting it.
-5. Download and save the backup recovery key off-server, confirm and finish Passbolt registration. Save the personal recovery kit too.
+1. Unraid **Apps → Passbolt-AIO → Install**. Choose the Docker network shared with your reverse proxy (e.g. Nginx Proxy Manager).
+2. Fill in the four fields described in the [setup guide](INSTALLATION.md#four-settings). Keep the defaults for everything else.
+3. Configure HTTPS at your proxy, forwarding HTTP to Passbolt-AIO:8080. Keep the temporary setup port 8446 local only; never forward either port from the internet.
+4. Click Apply. Open the container's **Logs** and follow **LOCAL SETUP**. [Check the temporary certificate](INSTALLATION.md#check-the-setup-certificate).
+5. Download and securely save the backup key away from Unraid. Confirm and complete registration. Save your personal Passbolt recovery kit too.
 
-The setup link expires after 30 minutes. The setup service closes after confirmation or expiry. Do not share the link. See [full setup](INSTALLATION.md) for restart, certificate verification, direct HTTPS and manual fallback.
+No terminal commands are needed for the normal setup. The temporary service closes after confirmation or 30 minutes. See the [full guide](INSTALLATION.md) for problems and advanced settings.
 
 ## Backups and updates
 
-Daily encrypted backups (30-day scheduled retention) are enabled. Copy archives from /config/backups off-server. Retain all persistent paths, existing transport and original backup recipient when updating.
+Daily encrypted backups are enabled (30-day scheduled retention). Copy archives from your appdata backups folder to separate storage. Back up before updating via the Docker tab. Keep existing settings and keys.
 
 Image: `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
-Independent project; not affiliated with Passbolt SA. MIT wrapper; upstream and dependency licenses apply.
+Independent project, not affiliated with Passbolt SA. MIT wrapper; upstream and dependency licenses apply.
