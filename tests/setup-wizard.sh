@@ -7,19 +7,18 @@ data=$(mktemp -d)
 cleanup(){ docker rm -f "$name" "$name-lan" "$name-proxy" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; sudo rm -rf "$data"; }
 trap cleanup EXIT
 trap 'docker logs "$name" 2>&1 | sed -E "s@/#[0-9a-f]{64}@/#[REDACTED]@g;s@(/setup/(install|start|recover)/)[^[:space:]]+@\1[REDACTED]@g" | tail -50 >&2 || true' ERR
-# A bare IPv4 must use the /24 default, not the Python /32 default.
+# Accept only plain IPv4 addresses with the fixed internal source filter.
 docker run --rm -i --network none --entrypoint python3 "$image" - <<'PY'
 import os, sys
 sys.path.insert(0, "/usr/local/lib/aio")
 import setup
 os.environ.pop("AIO_TRUSTED_PROXY_IP", None)
 for value, expected in (("192.168.1.10", "192.168.1.0/24"),
-                        ("192.168.1.10/25", "192.168.1.0/25"),
                         ("10.0.2.10", "10.0.2.0/24")):
     os.environ["AIO_SETUP_LAN"] = value
     address, denied = setup.config()
     assert str(address.network) == expected
-for value in ("8.8.8.8", "192.168.1.10/8", "192.168.1.10/32", "192.168.1.0"):
+for value in ("8.8.8.8", "192.168.1.10/8", "192.168.1.10/24", "192.168.1.10/25", "192.168.1.10/32", "192.168.1.0"):
     os.environ["AIO_SETUP_LAN"] = value
     try:
         setup.config()
