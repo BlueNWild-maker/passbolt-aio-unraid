@@ -9,7 +9,7 @@ USER root
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs -o Dpkg::Options::=--force-confold upgrade \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg age tini util-linux openssl \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg age tini util-linux openssl python3 \
     && . /etc/os-release && test "$VERSION_CODENAME" = trixie \
     # Targeted Debian backports, never a distribution-wide testing/unstable upgrade.
     && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/aio-backports.list \
@@ -52,7 +52,7 @@ RUN chmod 0755 /usr/local/lib/aio/*.sh \
     && ln -s /usr/local/lib/aio/backup-key.sh /usr/local/bin/passbolt-backup-key
 ENV PASSBOLT_SSL_FORCE=true DEBUG=false PASSBOLT_SECURITY_PROXIES_ACTIVE=false \
     PASSBOLT_SECURITY_FULLBASEURL_ENFORCE=true AIO_BACKUP_INTERVAL=86400 AIO_BACKUP_RETENTION=30 AIO_REQUIRE_ENCRYPTED_BACKUP=true
-EXPOSE 443 8080
+EXPOSE 443 8080 8446
 HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=5 CMD ["/usr/local/lib/aio/health.sh"]
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/bin/tini","--","/usr/local/lib/aio/start.sh"]
