@@ -44,7 +44,7 @@ set -o noclobber
 ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key export' > passbolt-backup.key
 ```
 
-Mit installiertem age auf diesem Rechner die gesicherte Identität durch Entschlüsseln der Prüfaufgabe bestätigen:
+[age](https://github.com/FiloSottile/age) auf diesem Rechner installieren. Nach einer separaten sicheren Kopie des Schlüssels die gesicherte Identität durch Entschlüsseln der Prüfaufgabe bestätigen:
 
 ```sh
 ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key challenge' | age -d -i passbolt-backup.key | ssh root@YOUR_UNRAID_IP 'docker exec -i Passbolt-AIO passbolt-backup-key confirm'
@@ -52,7 +52,7 @@ ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key challenge'
 
 Erst nach erfolgreichem Nachweis entfernt der Container seine temporäre private Kopie. Datei sicher außerhalb des Servers verwahren und separat sichern. Status: `docker exec Passbolt-AIO passbolt-backup-key status`. Alternativ kann ein Serveradministrator den Schlüssel über eine private lokale Konsole abrufen. Niemals veröffentlichen oder in Docker-Logs ausgeben. Das Löschen einer Datei garantiert auf SSDs oder bei Snapshots keine sichere physische Löschung; temporäre private Schlüssel aus gewöhnlichen Appdata-Snapshots ausschließen und vorhandene Kopien vertraulich behandeln.
 
-Erweitert: Eigenen öffentlichen age1-Empfänger eintragen; dann wird kein privater Schlüssel erzeugt. Bestehende Installationen behalten ihren Empfänger. Wiederherstellung in neuem Appdata mit ursprünglichem öffentlichen Schlüssel (`age-keygen -y passbolt-backup.key`). Fehlende oder geänderte Schlüssel lösen keine automatische Neuerzeugung aus.
+Erweitert: Eigenen öffentlichen age1-Empfänger eintragen; dann wird kein privater Schlüssel erzeugt. Bestehende Installationen behalten ihren Empfänger. Wiederherstellung in neuem Appdata mit ursprünglichem öffentlichen Schlüssel (`age-keygen -y passbolt-backup.key`). Ein gespeicherter Empfänger wird nicht unbemerkt gewechselt. Fehlt der gespeicherte Zustand, den ursprünglichen öffentlichen Empfänger angeben. Bei älteren Installationen ohne gespeicherten Empfänger muss dieser vor dem Start eingetragen sein.
 
 ### HTTPS – Reverse Proxy (empfohlener Standard)
 
@@ -67,7 +67,7 @@ In Advanced View `AIO_TRANSPORT=direct` setzen. Port-Mapping für Container-TCP 
 
 ### Erstanmeldung
 
-Container starten und den privaten Registrierungslink abrufen:
+Sobald der Container bereit (healthy) ist, den privaten Registrierungslink im Unraid-Terminal abrufen (falls die Datei noch fehlt, nach Abschluss der Initialisierung erneut prüfen):
 
 ```sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
@@ -78,7 +78,7 @@ Registrierung abschließen, persönliches Recovery Kit separat sichern, Einladun
 
 ## Erweiterte Einstellungen
 
-Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei normalen Installationen nicht ändern. SMTP-Felder sind optional; die Einrichtung in Passbolt ist vorzuziehen. Vor- und Nachname des Administrators gelten nur für die Erstanmeldung. TZ kann auf eine IANA-Zeitzone gesetzt werden (Standard Etc/UTC). Backup-Verschlüsselung aktiviert lassen.
+Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei Änderung des Appdata-Pfads auch die Host-Pfade für GPG und JWT anpassen. Bei normalen Installationen nicht ändern. SMTP-Felder sind optional; die Einrichtung in Passbolt ist vorzuziehen. Vor- und Nachname des Administrators gelten nur für die Erstanmeldung. TZ kann auf eine IANA-Zeitzone gesetzt werden (Standard Etc/UTC). Backup-Verschlüsselung aktiviert lassen.
 
 ## Backups und Updates
 
@@ -98,11 +98,12 @@ Updates über die Unraid-Docker-GUI nach Prüfung der [Sicherheitshinweise](SECU
 
 Alten Container stoppen und dessen Appdata unverändert sichern. Ein neues, leeres Appdata-Verzeichnis, ein kompatibles Image (vorzugsweise den ursprünglichen Digest), die ursprüngliche URL und vertrauenswürdiges HTTPS verwenden.
 
-Ein bekanntes, vertrauenswürdiges Backup auf einem sicheren Rechner als root in ein privates Verzeichnis entschlüsseln (keine fremden Archive entpacken):
+Ein bekanntes, vertrauenswürdiges Backup auf einem sicheren Rechner als root in ein neues privates Verzeichnis entschlüsseln (keine fremden Archive entpacken). In Bash die Fehlererkennung für Pipelines aktivieren:
 
 ```sh
+set -o pipefail
 umask 077
-mkdir -p /private/extract
+mkdir -m 0700 /private/extract
 age -d -i /secure/offline/passbolt-backup.key archive.tar.gz.age | tar -xz -C /private/extract
 ```
 

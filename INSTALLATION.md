@@ -44,7 +44,7 @@ set -o noclobber
 ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key export' > passbolt-backup.key
 ```
 
-With age installed on that computer, confirm your saved key by decrypting the challenge:
+Install [age](https://github.com/FiloSottile/age) on that computer. After making a separate secure copy of the key, confirm your saved key by decrypting the challenge:
 
 ```sh
 ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key challenge' | age -d -i passbolt-backup.key | ssh root@YOUR_UNRAID_IP 'docker exec -i Passbolt-AIO passbolt-backup-key confirm'
@@ -52,7 +52,7 @@ ssh root@YOUR_UNRAID_IP 'docker exec Passbolt-AIO passbolt-backup-key challenge'
 
 The server removes its temporary private copy only after successful proof. Store the identity securely off-host and make a separate backup. Check status with `docker exec Passbolt-AIO passbolt-backup-key status`. A server administrator can also export the pending identity through a private local console. Never post it or use Docker logs. File removal is not guaranteed secure erasure on SSDs or snapshots; exclude pending private key material from ordinary appdata snapshots and treat any existing copies as sensitive.
 
-Advanced: supply your own public age1 recipient instead; no private key is generated. Existing installations must keep their original recipient. Restore into new appdata using the original public recipient (`age-keygen -y passbolt-backup.key`). A missing or changed recipient on an existing installation will never silently generate a new identity.
+Advanced: supply your own public age1 recipient instead; no private key is generated. Existing installations must keep their original recipient. Restore into new appdata using the original public recipient (`age-keygen -y passbolt-backup.key`). An existing saved recipient cannot be silently changed; if the saved state is missing, provide the original public recipient. An older installation without a saved recipient must be supplied with its original public key before startup.
 
 ### HTTPS — reverse proxy (recommended default)
 
@@ -67,7 +67,7 @@ In Advanced View set `AIO_TRANSPORT=direct`. Add a Port mapping for container TC
 
 ### First login
 
-Start the container and retrieve the private invitation:
+Once the container is healthy, retrieve the private invitation in the Unraid terminal (if the file is not ready yet, check again after initialization):
 
 ```sh
 docker exec Passbolt-AIO cat /config/secrets/admin-setup.txt
@@ -78,7 +78,7 @@ Complete registration, save the personal recovery kit separately, remove the inv
 
 ## Advanced settings
 
-The default appdata, GPG and JWT mounts are required. Leave them unchanged for normal installations. SMTP fields are optional; configuring email in Passbolt is preferred. The administrator's first and last names only apply to first-user registration. Set TZ to an IANA timezone if desired (default Etc/UTC). Keep backup encryption enabled.
+The default appdata, GPG and JWT mounts are required. If you change the appdata location, also adjust the GPG and JWT host paths. Leave them unchanged for normal installations. SMTP fields are optional; configuring email in Passbolt is preferred. The administrator's first and last names only apply to first-user registration. Set TZ to an IANA timezone if desired (default Etc/UTC). Keep backup encryption enabled.
 
 ## Backups and updates
 
@@ -98,11 +98,12 @@ Install updates using the Unraid Docker GUI after reviewing [SECURITY.md](SECURI
 
 Stop the old container and preserve its original appdata. Use a new empty appdata directory, a known compatible image (preferably the original digest), the original URL and a trusted HTTPS setup.
 
-On a trusted host, as root, decrypt a known trusted backup into a private directory (never extract an untrusted archive):
+On a trusted host, as root, decrypt a known trusted backup into a new private directory (never extract an untrusted archive). Enable pipeline failure detection in Bash:
 
 ```sh
+set -o pipefail
 umask 077
-mkdir -p /private/extract
+mkdir -m 0700 /private/extract
 age -d -i /secure/offline/passbolt-backup.key archive.tar.gz.age | tar -xz -C /private/extract
 ```
 

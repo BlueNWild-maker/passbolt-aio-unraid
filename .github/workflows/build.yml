@@ -25,7 +25,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: ${{ github.event_name != 'push' || github.event.head_commit.message != 'Promote tested 1.2.0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -39,7 +38,7 @@ jobs:
       - name: Static validation
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
-          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml"); E.parse("release/1.2.0/template.xml.txt")'
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml")'
       - name: Test release security policy
         run: python3 -m unittest discover -s security -p 'test_*.py'
       - name: Resolve upstream to immutable digest and build
@@ -321,7 +320,6 @@ jobs:
           echo '::error title=Release blocked::Candidate security findings require review. Stable is unchanged.'
           exit 1
   published-security:
-    if: ${{ github.event_name != 'push' || github.event.head_commit.message != 'Promote tested 1.2.0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
