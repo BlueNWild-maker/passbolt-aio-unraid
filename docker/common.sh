@@ -84,6 +84,10 @@ initialize_backup_key() (
 )
 warn_pending_backup_key() {
   if [[ -f "$(backup_key_state)/pending-identity" ]]; then
-    echo 'AIO: Backup recovery key awaits offline export and confirmation. See README or run passbolt-backup-key status.'
+    if [[ -n ${AIO_SETUP_LAN:-} && -n ${AIO_ADMIN_EMAIL:-} ]]; then
+      echo 'AIO: Backup recovery key generated. For first-time setup, look for LOCAL SETUP in this log. If no link appears, see the manual key export guide.'
+    else
+      echo 'AIO: Backup recovery key awaits offline export and confirmation. See README or run passbolt-backup-key status.'
+    fi
   fi
 }

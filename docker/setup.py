@@ -238,9 +238,15 @@ def serve():
                 os._exit(0)
         child.close()
         server.server_close()
+        # Color the heading, not the URL: the latter must remain copyable,
+        # clickable and machine-readable even in viewers without ANSI support.
+        print("\n" + "=" * 68,flush=True)
+        print("\033[1;32mPASSBOLT-AIO: READY FOR FIRST-TIME SETUP\033[0m",flush=True)
         print(f"AIO: LOCAL SETUP (30 minutes): {server.origin}/#{token}",flush=True)
         print(f"AIO: Verify temporary HTTPS certificate SHA-256 fingerprint: {fingerprint}",flush=True)
+        print("AIO: Open the link locally, save the backup key, then finish registration.",flush=True)
         print("AIO: Keep this private log link secret. Never forward port 8446 to the internet.",flush=True)
+        print("=" * 68 + "\n",flush=True)
         parent.settimeout(TTL+10)
         def stop_child(*_):
             try:

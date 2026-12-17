@@ -39,6 +39,7 @@ for ((i=0;i<180;i++)); do
 done
 token=$(docker logs "$name" 2>&1 | sed -nE 's@.*LOCAL SETUP \(30 minutes\): https://172\.30\.240\.10:8446/#([0-9a-f]{64})$@\1@p' | tail -1)
 [[ $token =~ ^[0-9a-f]{64}$ ]]
+docker logs "$name" 2>&1 | grep -F 'PASSBOLT-AIO: READY FOR FIRST-TIME SETUP' >/dev/null
 origin=https://172.30.240.10:8446
 # Test-only TLS trust bypass; compare the exact certificate fingerprint first.
 expected=$(docker logs "$name" 2>&1 | sed -n 's/.*fingerprint: //p' | tail -1)
@@ -65,6 +66,13 @@ import json,re,sys
 u=json.load(open(sys.argv[1]))["redirect"]
 assert re.fullmatch(r"https://passbolt\.test/setup/(?:install|start)/[0-9a-f-]{36}/[0-9a-f-]{36}",u)
 PY
+# Exercise the real invitation through the trusted proxy-side listener.
+# Do not print the private registration URL, response body or key.
+registration_path=$(python3 -c 'import json,sys,urllib.parse; print(urllib.parse.urlsplit(json.load(open(sys.argv[1]))["redirect"]).path)' "$data/finish.json")
+status=$(docker exec "$name-proxy" curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "http://$name:8080$registration_path")
+unset registration_path
+echo "Passbolt registration HTTP status: $status"
+[[ $status =~ ^[23][0-9]{2}$ ]] || { echo 'Passbolt registration endpoint failed through the trusted proxy listener' >&2; exit 1; }
 docker exec "$name" test ! -e /config/secrets/backup-key/pending-identity
 for ((i=0;i<20;i++)); do
   if ! request -f "$origin/" >/dev/null 2>&1; then break; fi
