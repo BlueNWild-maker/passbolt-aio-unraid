@@ -2,7 +2,7 @@
 
 Unofficial Passbolt CE with integrated MariaDB, automated encrypted backups and native installation through Unraid Community Applications. No separate database container or Compose required. AMD64 (x86-64).
 
-**Community Applications** · **Version 1.3.0** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
+**Community Applications** · **Version 1.3.1** · `ghcr.io/bluenwild-maker/passbolt-aio-unraid:latest`
 
 [Quick start](README.md) · [Deutsch](INSTALLATION.de.md) · [Security](SECURITY.md) · [Licenses and sources](NOTICE) · [Support](https://github.com/BlueNWild-maker/passbolt-aio-unraid/issues)
 
@@ -21,12 +21,21 @@ Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 | Trusted Proxy IPv4 | The proxy container's fixed IP on the shared Docker network, not the Unraid host IP. See its network details in the Docker tab. |
 | Unraid LAN IP | The local IPv4 you normally use to open Unraid, e.g. 192.168.1.10. |
 
-Leave the other settings unchanged. Keep host and container setup port 8446. In the reverse proxy set the destination to the Passbolt-AIO container (name or IP), scheme HTTP and port 8080. Enable trusted HTTPS for the Application URL. Do not publish port 8080. Restrict port 8446 to your LAN at the host/router firewall before starting; do not forward it through the router or public proxy. A Docker port mapping alone does not ensure this restriction.
+### Two ports
+
+| Field | Purpose |
+| --- | --- |
+| Passbolt Web Port | HTTP on container port 8080. The host port defaults to 8080; change it if already occupied, e.g. 18080. |
+| Local Setup Port | Temporary HTTPS wizard. Keep both host and container port 8446. |
+
+In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080; e.g. 18080 if occupied). Alternatively use the **Passbolt container name or IP, HTTP, internal port 8080** on the shared Docker network. If the proxy instead targets the Unraid host IP, enter your chosen host web port; Docker NAT can change the observed source IP and cause access denial. Prefer the shared Docker network and fixed proxy IP. Enable trusted HTTPS for the Application URL. Restrict the mapped ports to the required LAN/proxy access at the host/router firewall; never forward either from the internet. The backend still rejects requests not from the trusted proxy, except the WebUI shortcut, which returns only a fixed HTTPS redirect.
+
+The **WebUI** button uses the mapped web port to open that shortcut. It does not expose the login over HTTP.
 
 ### Open the setup page
 
 1. Click **Apply**, then open the Docker tab. Click the Passbolt-AIO icon and select **Logs**.
-2. When **LOCAL SETUP** appears, open the complete link on a device with the same first three IP address blocks as Unraid. Keep the link private: it allows access to your recovery key for 30 minutes.
+2. When the highlighted **LOCAL SETUP** appears, open the complete link on a device with the same first three IP address blocks as Unraid. Keep the link private: it allows access to your recovery key for 30 minutes.
 3. [Check the temporary certificate](#check-the-setup-certificate). Click **Download recovery key**. Store the file somewhere other than Unraid, with a second safe copy. Tick the confirmation and continue. If you supplied your own public backup key, there is nothing to download.
 4. The temporary key file is removed after your confirmation and the setup service stops. Complete Passbolt registration, save your personal recovery kit, and configure email (SMTP) in Passbolt. The checkbox cannot verify where the downloaded file was saved.
 
@@ -40,6 +49,8 @@ The temporary page uses its own self-signed HTTPS certificate. Your browser may 
 
 | Problem | What to do |
 | --- | --- |
+| 502 Bad Gateway | Check that the proxy uses HTTP, the current container IP/name and port 8080 (not 8446). If using the host IP, use the mapped host port. Check shared network and trusted proxy IP. |
+| HTTP 500 in log | Check preceding application diagnostics and SMTP settings. A concise message replaces the generic HTML page; it does not mean the underlying error is fixed. |
 | No LOCAL SETUP link | Wait for startup; check the email and local IP fields and the log. |
 | Link expired | Restart before completing administrator registration; use the new link and certificate. |
 | Cannot open the page | Check port 8446, the LAN firewall, and that your device is on the same local address range. Known proxy/gateway IPs are refused. NAT/routing may change the observed source. |
@@ -85,13 +96,13 @@ Advanced: supply your own public age1 recipient instead; no private key is gener
 ### Advanced: reverse proxy settings
 
 - Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the reverse proxy's fixed IPv4 address on a dedicated Docker network.
-- Connect both containers to that network. Remove Passbolt application host-port and TLS-file mappings; only the temporary local setup port may remain.
+- Connect both containers to that network. Keep the web port mapping (host port → container port 8080) for host-IP access and the WebUI shortcut; no TLS-file mappings in proxy mode. The host mapping is optional for container-to-container access, but the local WebUI shortcut then does not work.
 - Configure the proxy (e.g. Nginx Proxy Manager) to forward HTTP to Passbolt's container name/IP on port 8080. Terminate trusted HTTPS at the proxy and set the final HTTPS URL in Passbolt.
 - Never expose the backend HTTP port to the internet or use it across untrusted hosts/networks. Only the configured proxy IP is allowed.
 
 ### Advanced: direct HTTPS
 
-In Advanced View set `AIO_TRANSPORT=direct`. Add a Port mapping for container TCP 443 (host port e.g. 8445). Add two read-only Path mappings: trusted fullchain PEM to `/etc/ssl/certs/certificate.crt` and matching private key PEM to `/etc/ssl/certs/certificate.key`. Use the exact browser HTTPS origin, including any nonstandard port. Arrange certificate renewal externally.
+In Advanced View set `AIO_TRANSPORT=direct`, remove the HTTP web port mapping and set WebUI directly to your final HTTPS URL. Add a Port mapping for container TCP 443 (host port e.g. 8445). Add two read-only Path mappings: trusted fullchain PEM to `/etc/ssl/certs/certificate.crt` and matching private key PEM to `/etc/ssl/certs/certificate.key`. Use the exact browser HTTPS origin, including any nonstandard port. Arrange certificate renewal externally.
 
 ### Manual first login and key export
 
@@ -110,7 +121,7 @@ The default appdata, GPG and JWT mounts are required. If you change the appdata 
 
 ## Backups and updates
 
-When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations only. Back up first.
+When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations. For an existing proxy installation, open Docker → Passbolt-AIO → Edit and check for the 8080 mapping. If missing, Add another Path, Port, Variable, Label or Device → Port, Container Port 8080, Host Port 8080 (or a free port), TCP. If needed, set WebUI in Advanced View to `http://[IP]:[PORT:8080]/aio-webui`. Back up first.
 
 Keep the three persistent mounts private: `/config`, `/etc/passbolt/gpg` and `/etc/passbolt/jwt`. Default appdata: `/mnt/user/appdata/passbolt-aio`. The database and keys must survive container replacement.
 
