@@ -2,6 +2,9 @@ name: Build, test and scan Passbolt AIO
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/promote.yml'
+      - 'security/release-*.md'
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:

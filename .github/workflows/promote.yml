@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: passbolt-aio-build
+  group: passbolt-aio-promotion
   cancel-in-progress: false
 jobs:
   publish:
