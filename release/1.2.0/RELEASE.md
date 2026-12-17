@@ -1,0 +1,3 @@
+# 1.2.0 candidate
+
+Do not replace live CA template or public READMEs until exact tested 1.2.0 is publicly available and latest verified. Staged .txt files avoid a second CA XML. At publication copy template.xml.txt to unraid/my-Passbolt-AIO.xml and README.en.md.txt / README.de.md.txt to public READMEs, then remove staging files and staging-only CI XML validation reference. Runtime direct fallback preserves old installations; new CA default proxy. Direct mode manually adds the three documented mappings. No release without migration, restore, key lifecycle, security and source verification. Verify actual CA behavior and keep old tags unchanged.
