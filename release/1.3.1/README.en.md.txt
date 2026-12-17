@@ -10,7 +10,7 @@ Your own Passbolt password manager, with MariaDB included, browser setup and aut
 
 1. Unraid **Apps → Passbolt-AIO → Install**. Choose the Docker network shared with your reverse proxy (e.g. Nginx Proxy Manager).
 2. Fill in the [four settings](INSTALLATION.md#four-settings). Keep the setup port at 8446; change the host web port from 8080 if already occupied.
-3. Configure HTTPS at your proxy, forwarding HTTP to the Passbolt container IP/name on port 8080. Keep both host ports private; do not forward them from the internet.
+3. Configure HTTPS at your proxy, forwarding HTTP to the Unraid host IP and selected host web port (default 8080). Alternatively use the Passbolt container IP/name and internal port 8080. The fixed trusted proxy IP is still required; if NAT changes the source IP, use direct container addressing. Keep both host ports private; do not forward them from the internet.
 4. Click Apply. Open **Logs** and follow the highlighted **LOCAL SETUP** link. [Check the temporary certificate](INSTALLATION.md#check-the-setup-certificate).
 5. Download and securely save the backup key away from Unraid. Confirm and complete registration. Save your personal Passbolt recovery kit too.
 

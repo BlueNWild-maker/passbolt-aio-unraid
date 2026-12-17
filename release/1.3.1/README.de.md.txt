@@ -10,7 +10,7 @@ Dein eigener Passbolt-Passwortmanager mit integrierter Datenbank, Ersteinrichtun
 
 1. Unraid **Apps → Passbolt-AIO → Install** öffnen. Das gemeinsame Docker-Netzwerk des Reverse Proxys auswählen (z. B. Nginx Proxy Manager).
 2. Die [vier Eingabefelder](INSTALLATION.de.md#vier-einstellungen) ausfüllen. Setup-Port 8446 beibehalten; bei belegtem Web-Port 8080 einen freien Host-Port wählen.
-3. Am Proxy HTTPS einrichten und HTTP an die IP bzw. den Namen des Passbolt-Containers auf Port 8080 weiterleiten. Beide Host-Ports privat halten und niemals aus dem Internet weiterleiten.
+3. Am Proxy HTTPS einrichten; HTTP an die Unraid-IP und den gewählten Host-Web-Port (Standard 8080) weiterleiten. Alternativ die Passbolt-Container-IP bzw. den Namen und internen Port 8080 verwenden. Die feste Proxy-Container-IP bleibt für die Zugriffskontrolle erforderlich; bei NAT-Problemen den Container direkt adressieren. Beide Host-Ports privat halten und niemals aus dem Internet weiterleiten.
 4. Auf Apply klicken. **Logs** öffnen, den hervorgehobenen **LOCAL SETUP**-Link aufrufen und [temporäres Zertifikat prüfen](INSTALLATION.de.md#setup-zertifikat-prüfen).
 5. Backup-Schlüssel herunterladen und sicher außerhalb von Unraid aufbewahren. Bestätigen und Registrierung abschließen. Auch das persönliche Passbolt-Recovery-Kit sichern.
 

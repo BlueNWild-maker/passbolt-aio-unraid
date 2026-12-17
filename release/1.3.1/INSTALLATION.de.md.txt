@@ -28,7 +28,7 @@ Unter **Apps** nach **Passbolt-AIO** suchen und **Install** wählen.
 | Passbolt Web Port | HTTP auf Container-Port 8080. Host-Port standardmäßig 8080; bei Konflikt freien Port wählen, z. B. 18080. |
 | Local Setup Port | Temporärer HTTPS-Assistent. Host- und Container-Port 8446 beibehalten. |
 
-Im Reverse Proxy **Containername oder IP von Passbolt, HTTP, Port 8080** eintragen. Wird stattdessen die Unraid-IP verwendet, gilt der gewählte Host-Web-Port. Docker-NAT kann die sichtbare Absender-IP verändern und dadurch den Zugriff blockieren. Deshalb das gemeinsame Docker-Netzwerk und die feste Proxy-IP bevorzugen. Vertrauenswürdiges HTTPS für die Application URL aktivieren. Beide gemappten Ports per Host-/Router-Firewall auf das nötige LAN bzw. den Proxy beschränken und niemals aus dem Internet weiterleiten. Die Anwendung bleibt auf den vertrauenswürdigen Proxy beschränkt; nur die WebUI-Verknüpfung liefert eine feste HTTPS-Weiterleitung.
+Im Nginx Proxy Manager: Scheme **http**, Forward Hostname/IP **Unraid-IP**, Forward Port **gewählter Host-Web-Port** (standardmäßig 8080, z. B. 18080 bei Portkonflikt). Alternativ im gemeinsamen Docker-Netzwerk **Passbolt-Containername/IP, HTTP, interner Port 8080** verwenden. Wird stattdessen die Unraid-IP verwendet, gilt der gewählte Host-Web-Port. Docker-NAT kann die sichtbare Absender-IP verändern und dadurch den Zugriff blockieren. Deshalb das gemeinsame Docker-Netzwerk und die feste Proxy-IP bevorzugen. Vertrauenswürdiges HTTPS für die Application URL aktivieren. Beide gemappten Ports per Host-/Router-Firewall auf das nötige LAN bzw. den Proxy beschränken und niemals aus dem Internet weiterleiten. Die Anwendung bleibt auf den vertrauenswürdigen Proxy beschränkt; nur die WebUI-Verknüpfung liefert eine feste HTTPS-Weiterleitung.
 
 Der **WebUI**-Button nutzt den gemappten Web-Port für diese Weiterleitung. Die Anmeldung erfolgt weiterhin ausschließlich per HTTPS.
 
@@ -96,13 +96,13 @@ Erweitert: Eigenen öffentlichen age1-Empfänger eintragen; dann wird kein priva
 ### Erweitert: Reverse-Proxy-Einstellungen
 
 - `AIO_TRANSPORT=proxy` setzen und unter `AIO_TRUSTED_PROXY_IP` die feste IPv4-Adresse des Reverse Proxys im dedizierten Docker-Netz eintragen.
-- Beide Container in dieses Netzwerk aufnehmen. Host-Port- und TLS-Datei-Mappings für die Passbolt-Anwendung entfernen; nur der temporäre lokale Setup-Port darf bestehen bleiben.
+- Beide Container in dieses Netzwerk aufnehmen. Das Web-Port-Mapping (Host-Port → Container-Port 8080) für Unraid-IP/WebUI beibehalten; keine TLS-Datei-Mappings im Proxy-Modus. Bei direkter Container-Adressierung ist das Host-Mapping optional, ohne Mapping funktioniert die lokale WebUI-Verknüpfung nicht.
 - Im Reverse Proxy (z. B. Nginx Proxy Manager) HTTP zum Passbolt-Containernamen bzw. dessen IP auf Port 8080 konfigurieren. Dort vertrauenswürdiges HTTPS erzwingen und die endgültige HTTPS-Adresse in Passbolt hinterlegen.
 - Den internen HTTP-Port nicht öffentlich freigeben und nicht über ungeschützte Netze oder fremde Hosts verwenden. Nur die konfigurierte Proxy-IP ist zugelassen.
 
 ### Erweitert: HTTPS-Direktbetrieb
 
-In Advanced View `AIO_TRANSPORT=direct` setzen. Port-Mapping für Container-TCP 443 (Host-Port z. B. 8445) und zwei schreibgeschützte Path-Mappings ergänzen: vertrauenswürdige Zertifikatskette (PEM) nach `/etc/ssl/certs/certificate.crt` und passenden privaten TLS-Schlüssel (PEM) nach `/etc/ssl/certs/certificate.key`. Exakte Browser-HTTPS-Adresse einschließlich abweichender Ports verwenden und Zertifikate extern erneuern.
+In Advanced View `AIO_TRANSPORT=direct` setzen, HTTP-Web-Port-Mapping entfernen und WebUI auf die endgültige HTTPS-Adresse setzen. Port-Mapping für Container-TCP 443 (Host-Port z. B. 8445) und zwei schreibgeschützte Path-Mappings ergänzen: vertrauenswürdige Zertifikatskette (PEM) nach `/etc/ssl/certs/certificate.crt` und passenden privaten TLS-Schlüssel (PEM) nach `/etc/ssl/certs/certificate.key`. Exakte Browser-HTTPS-Adresse einschließlich abweichender Ports verwenden und Zertifikate extern erneuern.
 
 ### Manuelle Erstanmeldung und Schlüsselsicherung
 
@@ -121,7 +121,7 @@ Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei Ände
 
 ## Backups und Updates
 
-Bei Updates bestehender Installationen den bisherigen Betriebsmodus, die Mounts und den ursprünglichen öffentlichen age-Empfänger beibehalten. Neue Template-Standardwerte gelten für Neuinstallationen. Vorher sichern.
+Bei Updates bestehender Installationen den bisherigen Betriebsmodus, die Mounts und den ursprünglichen öffentlichen age-Empfänger beibehalten. Neue Template-Standardwerte gelten für Neuinstallationen. Bei bestehenden Proxy-Installationen in Docker → Passbolt-AIO → Edit prüfen, ob der Port 8080 vorhanden ist; falls nicht, Add another Path, Port, Variable, Label or Device → Port, Container Port 8080, Host Port 8080 (oder frei), TCP. Bei Bedarf WebUI in Advanced View auf `http://[IP]:[PORT:8080]/aio-webui` setzen. Vorher sichern.
 
 Alle drei persistenten Mounts schützen und bei Updates beibehalten: `/config`, `/etc/passbolt/gpg`, `/etc/passbolt/jwt`. Standard-Appdata: `/mnt/user/appdata/passbolt-aio`.
 

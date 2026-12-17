@@ -28,7 +28,7 @@ Open **Apps**, search for **Passbolt-AIO** and select **Install**.
 | Passbolt Web Port | HTTP on container port 8080. The host port defaults to 8080; change it if already occupied, e.g. 18080. |
 | Local Setup Port | Temporary HTTPS wizard. Keep both host and container port 8446. |
 
-In the reverse proxy use the **Passbolt container name or IP, HTTP, port 8080**. If the proxy instead targets the Unraid host IP, enter your chosen host web port; Docker NAT can change the observed source IP and cause access denial. Prefer the shared Docker network and fixed proxy IP. Enable trusted HTTPS for the Application URL. Restrict the mapped ports to the required LAN/proxy access at the host/router firewall; never forward either from the internet. The backend still rejects requests not from the trusted proxy, except the WebUI shortcut, which returns only a fixed HTTPS redirect.
+In Nginx Proxy Manager set Scheme **http**, Forward Hostname/IP **Unraid host IP**, Forward Port **chosen host web port** (default 8080; e.g. 18080 if occupied). Alternatively use the **Passbolt container name or IP, HTTP, internal port 8080** on the shared Docker network. If the proxy instead targets the Unraid host IP, enter your chosen host web port; Docker NAT can change the observed source IP and cause access denial. Prefer the shared Docker network and fixed proxy IP. Enable trusted HTTPS for the Application URL. Restrict the mapped ports to the required LAN/proxy access at the host/router firewall; never forward either from the internet. The backend still rejects requests not from the trusted proxy, except the WebUI shortcut, which returns only a fixed HTTPS redirect.
 
 The **WebUI** button uses the mapped web port to open that shortcut. It does not expose the login over HTTP.
 
@@ -96,7 +96,7 @@ Advanced: supply your own public age1 recipient instead; no private key is gener
 ### Advanced: reverse proxy settings
 
 - Set `AIO_TRANSPORT=proxy` and `AIO_TRUSTED_PROXY_IP` to the reverse proxy's fixed IPv4 address on a dedicated Docker network.
-- Connect both containers to that network. Remove Passbolt application host-port and TLS-file mappings; only the temporary local setup port may remain.
+- Connect both containers to that network. Keep the web port mapping (host port → container port 8080) for host-IP access and the WebUI shortcut; no TLS-file mappings in proxy mode. The host mapping is optional for container-to-container access, but the local WebUI shortcut then does not work.
 - Configure the proxy (e.g. Nginx Proxy Manager) to forward HTTP to Passbolt's container name/IP on port 8080. Terminate trusted HTTPS at the proxy and set the final HTTPS URL in Passbolt.
 - Never expose the backend HTTP port to the internet or use it across untrusted hosts/networks. Only the configured proxy IP is allowed.
 
@@ -121,7 +121,7 @@ The default appdata, GPG and JWT mounts are required. If you change the appdata 
 
 ## Backups and updates
 
-When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations only. Back up first.
+When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations. For an existing proxy installation, open Docker → Passbolt-AIO → Edit and check for the 8080 mapping. If missing, Add another Path, Port, Variable, Label or Device → Port, Container Port 8080, Host Port 8080 (or a free port), TCP. If needed, set WebUI in Advanced View to `http://[IP]:[PORT:8080]/aio-webui`. Back up first.
 
 Keep the three persistent mounts private: `/config`, `/etc/passbolt/gpg` and `/etc/passbolt/jwt`. Default appdata: `/mnt/user/appdata/passbolt-aio`. The database and keys must survive container replacement.
 
