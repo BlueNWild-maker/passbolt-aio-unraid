@@ -101,8 +101,32 @@ jobs:
           # The archived review documents the absence of an upstream APT source package;
           # do not claim independent legal certification.
           gzip -dc candidate.tar.gz | docker load
-          test "$(docker image inspect -f '{{.Id}}' passbolt-aio:test)" = "$(cat candidate-image-id.txt)"
-          test "$(cat candidate-image-id.txt)" = "sha256:7aa7dc3692a203e0d528c0b140cc99e12acdf1ccc38ef1975b94c33cf420ffcc"
+          # Docker's image-store ID can be an index digest rather than a config digest.
+          # Cross-check the two independent artifacts from the exact successful run,
+          # and separately verify the immutable amd64 configuration from the build log.
+          expected_id=$(cat candidate-image-id.txt)
+          audit_id=$(jq -er '.[0].Id' release-evidence/source-audit/image-inspect.json)
+          loaded_id=$(docker image inspect -f '{{.Id}}' passbolt-aio:test)
+          printf 'Recorded image ID: %s\nAudited image ID: %s\nLoaded image ID: %s\n' "$expected_id" "$audit_id" "$loaded_id"
+          [[ "$expected_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$expected_id" = "$audit_id"
+          test "$expected_id" = "$loaded_id"
+          # Inspect the saved image configuration itself, not the image-store ID.
+          python3 - <<'PY'
+          import hashlib, json, tarfile
+          expected="7aa7dc3692a203e0d528c0b140cc99e12acdf1ccc38ef1975b94c33cf420ffcc"
+          with tarfile.open("candidate.tar.gz", "r:gz") as t:
+              entries=json.load(t.extractfile("manifest.json"))
+              matches=[e for e in entries if "passbolt-aio:test" in (e.get("RepoTags") or [])]
+              assert len(matches)==1, "Expected exactly one tagged image in tested archive"
+              config=t.extractfile(matches[0]["Config"]).read()
+              actual=hashlib.sha256(config).hexdigest()
+              assert actual==expected, f"Tested config digest mismatch: {actual}"
+              info=json.loads(config)
+              assert info["architecture"]=="amd64" and info["os"]=="linux"
+              assert info["config"]["Labels"]["org.opencontainers.image.revision"]=="dd0d028334b5cc8e64ab2b3e519a912f9afc3872"
+              print("Verified exact tested amd64 configuration:",actual)
+          PY
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version=1.3.0
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
