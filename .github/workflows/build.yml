@@ -38,7 +38,7 @@ jobs:
       - name: Static validation
         run: |
           for f in docker/*.sh tests/*.sh; do bash -n "$f"; done
-          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml")'
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("ca_profile.xml"); E.parse("unraid/my-Passbolt-AIO.xml"); E.parse("release/1.2.0/template.xml.txt")'
       - name: Test release security policy
         run: python3 -m unittest discover -s security -p 'test_*.py'
       - name: Resolve upstream to immutable digest and build
@@ -69,6 +69,8 @@ jobs:
           fi
           recipient=$(docker run --rm --network none --entrypoint bash "$image" -euc 'age-keygen 2>/dev/null | age-keygen -y')
           docker run --rm --network none -e AIO_REQUIRE_ENCRYPTED_BACKUP=true -e "AIO_BACKUP_AGE_RECIPIENT=$recipient" --entrypoint bash "$image" -c 'source /usr/local/lib/aio/common.sh; validate_backup_policy'
+      - name: Backup key fail-closed tests
+        run: bash tests/backup-key.sh passbolt-aio:test
       - name: Smoke test
         run: bash tests/smoke.sh passbolt-aio:test
       - name: Reverse proxy isolation test
