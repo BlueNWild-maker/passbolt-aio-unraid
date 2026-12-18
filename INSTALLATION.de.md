@@ -37,7 +37,8 @@ Der **WebUI**-Button nutzt den gemappten Web-Port für diese Weiterleitung. Im S
 1. Auf **Apply** klicken. Im Docker-Tab auf das Passbolt-AIO-Symbol klicken und **Logs** wählen.
 2. Sobald der hervorgehobene **LOCAL SETUP**-Link erscheint, den vollständigen Link auf einem Gerät mit denselben ersten drei IP-Adressblöcken wie Unraid öffnen. Link geheim halten: Er ermöglicht 30 Minuten lang Zugriff auf den Backup-Schlüssel.
 3. [Temporäres Zertifikat prüfen](#setup-zertifikat-prüfen). Auf **Download recovery key** klicken. Datei außerhalb von Unraid sicher speichern und eine zweite sichere Kopie anlegen. Bestätigung anhaken und fortfahren. Bei eigenem öffentlichen Backup-Schlüssel entfällt der Download.
-4. Nach Bestätigung wird die temporäre Schlüsseldatei entfernt und der Setup-Dienst beendet. Passbolt-Registrierung abschließen, persönliches Recovery Kit sichern und E-Mail-Versand (SMTP) in Passbolt konfigurieren. Der Haken kann den Speicherort der Datei nicht überprüfen.
+4. Nach Bestätigung wird die temporäre Schlüsseldatei entfernt und der Setup-Dienst beendet. Passbolt-Registrierung abschließen und persönliches Recovery Kit sichern. Der Haken kann den Speicherort der Datei nicht überprüfen.
+5. **Vor dem ersten Abmelden** in der Passbolt-Weboberfläche **Administration → Email server** öffnen. SMTP einrichten, eine Testmail senden, den Empfang prüfen und die Einstellungen **speichern**. Kontowiederherstellung und Einladungen benötigen funktionierenden Mailversand.
 
 **Zwei verschiedene Schlüssel:** Der Backup-Schlüssel entschlüsselt Server-Backups. Das persönliche Passbolt-Recovery-Kit stellt den Kontozugriff wieder her. Beide sicher verwahren und nicht weitergeben. Das Löschen der Datei garantiert keine physische Löschung auf SSDs oder in Snapshots; vorhandene Kopien des temporären Schlüssels schützen.
 
@@ -119,7 +120,9 @@ Registrierung abschließen, persönliches Recovery Kit separat sichern, Einladun
 
 Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei Änderung des Appdata-Pfads auch die Host-Pfade für GPG und JWT anpassen. Bei normalen Installationen nicht ändern. SMTP-Felder sind optional; die Einrichtung in Passbolt ist vorzuziehen. Vor- und Nachname des Administrators gelten nur für die Erstanmeldung. TZ kann auf eine IANA-Zeitzone gesetzt werden (Standard Etc/UTC). Backup-Verschlüsselung aktiviert lassen.
 
-**Optionale SMTP-Einstellungen in Unraid:** Verwende die von deinem E-Mail-Anbieter vorgeschriebene Kombination. Beide Beispiele verschlüsseln die SMTP-Verbindung; bei implizitem TLS ist kein zusätzlicher STARTTLS-Befehl erforderlich.
+**Alternative für Administratoren ohne Webzugriff**
+
+Falls du dich nicht anmelden kannst, nutze die erweiterten SMTP-Felder in Unraid. Wenn SMTP in Passbolt eingerichtet ist, kannst du diese Felder überspringen. Verwende die von deinem E-Mail-Anbieter vorgeschriebene Kombination. Beide Beispiele verschlüsseln die SMTP-Verbindung; bei implizitem TLS ist kein zusätzlicher STARTTLS-Befehl erforderlich.
 
 | Verschlüsselung beim Anbieter | SMTP Host | SMTP Port | SMTP STARTTLS |
 | --- | --- | --- | --- |

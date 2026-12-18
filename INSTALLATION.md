@@ -37,7 +37,8 @@ The **WebUI** button uses the mapped web port to open that shortcut. Standard mo
 1. Click **Apply**, then open the Docker tab. Click the Passbolt-AIO icon and select **Logs**.
 2. When the highlighted **LOCAL SETUP** appears, open the complete link on a device with the same first three IP address blocks as Unraid. Keep the link private: it allows access to your recovery key for 30 minutes.
 3. [Check the temporary certificate](#check-the-setup-certificate). Click **Download recovery key**. Store the file somewhere other than Unraid, with a second safe copy. Tick the confirmation and continue. If you supplied your own public backup key, there is nothing to download.
-4. The temporary key file is removed after your confirmation and the setup service stops. Complete Passbolt registration, save your personal recovery kit, and configure email (SMTP) in Passbolt. The checkbox cannot verify where the downloaded file was saved.
+4. The temporary key file is removed after your confirmation and the setup service stops. Complete Passbolt registration and save your personal recovery kit. The checkbox cannot verify where the downloaded file was saved.
+5. **Before signing out**, open **Administration → Email server** in the Passbolt web UI. Configure SMTP, send a test email, check your inbox and **save** the settings. Account recovery and invitations need working email.
 
 **Two different keys:** The backup key unlocks encrypted server backups. Your personal Passbolt recovery kit restores your account access. Keep both safe; do not share either. File removal does not guarantee physical erasure from SSDs or snapshots; protect any copies of the pending key.
 
@@ -119,7 +120,9 @@ Complete registration, save the personal recovery kit separately, remove the inv
 
 The default appdata, GPG and JWT mounts are required. If you change the appdata location, also adjust the GPG and JWT host paths. Leave them unchanged for normal installations. SMTP fields are optional; configuring email in Passbolt is preferred. The administrator's first and last names only apply to first-user registration. Set TZ to an IANA timezone if desired (default Etc/UTC). Keep backup encryption enabled.
 
-**Optional SMTP settings in Unraid:** Use the combination specified by your email provider. Both examples encrypt SMTP connections; implicit TLS does not use a separate STARTTLS command.
+**Alternative for administrators without web access**
+
+Use the advanced Unraid SMTP fields if you cannot sign in to configure email. Skip these fields if you configured SMTP in Passbolt. Use the combination specified by your email provider. Both examples encrypt SMTP connections; implicit TLS does not use a separate STARTTLS command.
 
 | Provider encryption | SMTP Host | SMTP Port | SMTP STARTTLS |
 | --- | --- | --- | --- |

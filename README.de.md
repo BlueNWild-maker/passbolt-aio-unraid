@@ -13,6 +13,7 @@ Dein eigener Passbolt-Passwortmanager mit integrierter Datenbank, Ersteinrichtun
 3. Vertrauenswürdiges HTTPS am Proxy einrichten, HTTP an Unraid-IP und gewählten Host-Web-Port (Standard 8080) weiterleiten. Keine feste Docker-IP im Standardmodus nötig. Backend auf Proxy/vertrauenswürdiges Netz beschränken; 8080 und 8446 niemals öffentlich freigeben.
 4. Auf Apply klicken. **Logs** öffnen, den hervorgehobenen **LOCAL SETUP**-Link aufrufen und [temporäres Zertifikat prüfen](INSTALLATION.de.md#setup-zertifikat-prüfen).
 5. Backup-Schlüssel herunterladen und sicher außerhalb von Unraid aufbewahren. Bestätigen und Registrierung abschließen. Auch das persönliche Passbolt-Recovery-Kit sichern.
+6. **Vor dem ersten Abmelden** in der Passbolt-Weboberfläche **Administration → Email server** öffnen. SMTP einrichten, eine Testmail senden, den Empfang prüfen und die Einstellungen **speichern**. Kontowiederherstellung und Einladungen benötigen funktionierenden Mailversand.
 
 Der **WebUI**-Button leitet zur konfigurierten HTTPS-Adresse weiter. Für die normale Einrichtung sind keine Terminalbefehle nötig. Der temporäre Dienst endet nach Bestätigung oder 30 Minuten. Bei Problemen hilft die [vollständige Anleitung](INSTALLATION.de.md).
 

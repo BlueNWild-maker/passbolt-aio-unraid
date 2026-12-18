@@ -13,6 +13,7 @@ Your own Passbolt password manager, with MariaDB included, browser setup and aut
 3. Configure trusted HTTPS at your proxy, forwarding HTTP to the Unraid host IP and selected host port (default 8080). No fixed Docker IP is needed in standard mode. Restrict backend access to the proxy/trusted network; never expose 8080 or 8446 to the internet.
 4. Click Apply. Open **Logs** and follow the highlighted **LOCAL SETUP** link. [Check the temporary certificate](INSTALLATION.md#check-the-setup-certificate).
 5. Download and securely save the backup key away from Unraid. Confirm and complete registration. Save your personal Passbolt recovery kit too.
+6. **Before signing out**, open **Administration → Email server** in the Passbolt web UI. Configure SMTP, send a test email, check your inbox and **save** the settings. Account recovery and invitations need working email.
 
 The **WebUI** button opens your configured HTTPS address via a local redirect. No terminal commands are needed for normal setup. The temporary service closes after confirmation or 30 minutes. See the [full guide](INSTALLATION.md) for problems and advanced settings.
 
