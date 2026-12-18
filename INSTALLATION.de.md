@@ -124,9 +124,9 @@ Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei Ände
 | Verschlüsselung beim Anbieter | SMTP Host | SMTP Port | SMTP STARTTLS |
 | --- | --- | --- | --- |
 | STARTTLS | `smtp.example.com` | `587` | `true` |
-| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | Feld leeren |
+| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | `0` (Null) |
 
-Trage den tatsächlichen Hostnamen, die Zugangsdaten und die zugelassene Absenderadresse deines Anbieters ein. Bei SSL/TLS ist das Präfix `ssl://` erforderlich; STARTTLS darf nicht aktiviert bleiben. Sende nach dem Übernehmen eine Testmail mit `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=du@example.com` (Adresse ersetzen). Bereits in Passbolt gespeicherte SMTP-Einstellungen können Vorrang vor den Container-Variablen haben. Siehe die [offizielle SMTP-Fehlerbehebung](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
+Trage den tatsächlichen Hostnamen, die Zugangsdaten und die zugelassene Absenderadresse deines Anbieters ein. Bei SSL/TLS das Präfix `ssl://` verwenden und SMTP STARTTLS ausdrücklich auf `0` setzen. Ein leeres Feld kann den Unraid-Standardwert `true` wiederherstellen. Sende nach dem Übernehmen eine Testmail mit `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=du@example.com` (Adresse ersetzen). Bereits in Passbolt gespeicherte SMTP-Einstellungen können Vorrang vor den Container-Variablen haben. Siehe die [offizielle SMTP-Fehlerbehebung](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
 
 ## Backups und Updates
 

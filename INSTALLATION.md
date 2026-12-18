@@ -124,9 +124,9 @@ The default appdata, GPG and JWT mounts are required. If you change the appdata 
 | Provider encryption | SMTP Host | SMTP Port | SMTP STARTTLS |
 | --- | --- | --- | --- |
 | STARTTLS | `smtp.example.com` | `587` | `true` |
-| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | Clear the field (leave it empty) |
+| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | `0` (zero) |
 
-Use your provider's actual hostname, credentials and permitted sender address. For SSL/TLS, the `ssl://` prefix is required; do not keep STARTTLS enabled. After applying changes, send a test email with `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=you@example.com` (replace the address). Previously saved SMTP settings in Passbolt can take precedence over container variables. See the [official SMTP troubleshooting guide](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
+Use your provider's actual hostname, credentials and permitted sender address. For SSL/TLS, use the `ssl://` prefix and set SMTP STARTTLS explicitly to `0`. Leaving the field empty can restore the Unraid default `true`. After applying changes, send a test email with `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=you@example.com` (replace the address). Previously saved SMTP settings in Passbolt can take precedence over container variables. See the [official SMTP troubleshooting guide](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
 
 ## Backups and updates
 
