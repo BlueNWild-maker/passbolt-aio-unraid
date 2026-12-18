@@ -119,6 +119,15 @@ Registrierung abschließen, persönliches Recovery Kit separat sichern, Einladun
 
 Die vorkonfigurierten Appdata-, GPG- und JWT-Mounts sind erforderlich. Bei Änderung des Appdata-Pfads auch die Host-Pfade für GPG und JWT anpassen. Bei normalen Installationen nicht ändern. SMTP-Felder sind optional; die Einrichtung in Passbolt ist vorzuziehen. Vor- und Nachname des Administrators gelten nur für die Erstanmeldung. TZ kann auf eine IANA-Zeitzone gesetzt werden (Standard Etc/UTC). Backup-Verschlüsselung aktiviert lassen.
 
+**Optionale SMTP-Einstellungen in Unraid:** Verwende die von deinem E-Mail-Anbieter vorgeschriebene Kombination. Beide Beispiele verschlüsseln die SMTP-Verbindung; bei implizitem TLS ist kein zusätzlicher STARTTLS-Befehl erforderlich.
+
+| Verschlüsselung beim Anbieter | SMTP Host | SMTP Port | SMTP STARTTLS |
+| --- | --- | --- | --- |
+| STARTTLS | `smtp.example.com` | `587` | `true` |
+| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | Feld leeren |
+
+Trage den tatsächlichen Hostnamen, die Zugangsdaten und die zugelassene Absenderadresse deines Anbieters ein. Bei SSL/TLS ist das Präfix `ssl://` erforderlich; STARTTLS darf nicht aktiviert bleiben. Sende nach dem Übernehmen eine Testmail mit `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=du@example.com` (Adresse ersetzen). Bereits in Passbolt gespeicherte SMTP-Einstellungen können Vorrang vor den Container-Variablen haben. Siehe die [offizielle SMTP-Fehlerbehebung](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
+
 ## Backups und Updates
 
 Bei Updates bestehender Installationen den bisherigen Betriebsmodus, die Mounts und den ursprünglichen öffentlichen age-Empfänger beibehalten. Neue Template-Standardwerte gelten für Neuinstallationen. Bei bestehenden Proxy-Installationen in Docker → Passbolt-AIO → Edit prüfen, ob der Port 8080 vorhanden ist; falls nicht, Add another Path, Port, Variable, Label or Device → Port, Container Port 8080, Host Port 8080 (oder frei), TCP. Bei Bedarf WebUI in Advanced View auf `http://[IP]:[PORT:8080]/aio-webui` setzen. Vorher sichern.

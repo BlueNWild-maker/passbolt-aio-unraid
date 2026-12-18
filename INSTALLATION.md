@@ -119,6 +119,15 @@ Complete registration, save the personal recovery kit separately, remove the inv
 
 The default appdata, GPG and JWT mounts are required. If you change the appdata location, also adjust the GPG and JWT host paths. Leave them unchanged for normal installations. SMTP fields are optional; configuring email in Passbolt is preferred. The administrator's first and last names only apply to first-user registration. Set TZ to an IANA timezone if desired (default Etc/UTC). Keep backup encryption enabled.
 
+**Optional SMTP settings in Unraid:** Use the combination specified by your email provider. Both examples encrypt SMTP connections; implicit TLS does not use a separate STARTTLS command.
+
+| Provider encryption | SMTP Host | SMTP Port | SMTP STARTTLS |
+| --- | --- | --- | --- |
+| STARTTLS | `smtp.example.com` | `587` | `true` |
+| SSL/TLS (SMTPS) | `ssl://smtp.example.com` | `465` | Clear the field (leave it empty) |
+
+Use your provider's actual hostname, credentials and permitted sender address. For SSL/TLS, the `ssl://` prefix is required; do not keep STARTTLS enabled. After applying changes, send a test email with `docker exec Passbolt-AIO passbolt-cli send_test_email --recipient=you@example.com` (replace the address). Previously saved SMTP settings in Passbolt can take precedence over container variables. See the [official SMTP troubleshooting guide](https://www.passbolt.com/docs/hosting/email/troubleshooting/).
+
 ## Backups and updates
 
 When upgrading an existing installation, retain the existing transport, volume mappings and original public age recipient. New template defaults apply to fresh installations. For an existing proxy installation, open Docker → Passbolt-AIO → Edit and check for the 8080 mapping. If missing, Add another Path, Port, Variable, Label or Device → Port, Container Port 8080, Host Port 8080 (or a free port), TCP. If needed, set WebUI in Advanced View to `http://[IP]:[PORT:8080]/aio-webui`. Back up first.
